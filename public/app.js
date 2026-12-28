@@ -23,8 +23,9 @@ const state = {
 
 /* ---------- clock ---------- */
 function cairoParts(date) {
-  const fmt = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+  // 12-hour clock with Arabic AM/PM, as the president asked (٩:٥٨ م).
+  const fmt = new Intl.DateTimeFormat('ar-EG', {
+    timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true,
   });
   const d = new Intl.DateTimeFormat('ar-EG', {
     timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
