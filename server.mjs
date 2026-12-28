@@ -292,6 +292,21 @@ app.post('/api/meetings/:id/confirm', wrap(async (req, res) => {
   res.json({ meeting: m });
 }));
 
+
+// Stores a generated API key without it ever passing through an agent message.
+// Guarded by the same private key as /api/tick.
+app.post('/api/settings/ai-key', wrap(async (req, res) => {
+  const d = await db();
+  const row = (await d.query("SELECT value FROM app_settings WHERE key='tick_key'")).rows[0];
+  if (!row || req.body?.tick !== row.value) return res.status(401).json({ ok: false });
+  const key = String(req.body?.key || '').trim();
+  if (!/^[A-Za-z0-9_-]{20,}$/.test(key)) return res.status(400).json({ ok: false, error: 'bad key shape' });
+  await d.query(
+    `INSERT INTO app_settings (key,value,updated_at) VALUES ('gemini_api_key',$1,now())
+     ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()`, [key]);
+  res.json({ ok: true, stored: true, length: key.length });
+}));
+
 app.get('/api/decisions', wrap(async (req, res) => {
   const w = await getWorld();
   const d = await db();
