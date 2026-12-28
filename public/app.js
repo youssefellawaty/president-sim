@@ -228,6 +228,40 @@ function renderBriefing(world) {
     ${top.length ? top.map((x) => `<div class="ev" data-open="${x.id}"><div class="t">${x.title_ar}</div><div class="m"><span class="badge ${x.severity}">${sevLabel(x.severity)}</span><span>${fmtTime(x.occurred_at)}</span></div></div>`).join('') : '<div class="skel">لا أحداث بعد.</div>'}`;
 }
 
+async function loadAgenda() {
+  const box = $('#agendaList');
+  if (!box) return;
+  try {
+    const { meetings } = await api('/api/agenda');
+    const count = $('#agendaCount');
+    if (count) count.textContent = meetings.length ? `${meetings.length} موعد` : '';
+    if (!meetings.length) { box.innerHTML = 'لا مواعيد بعد — اطلب زيارة أو مناسبة من الأزرار.'; return; }
+    box.innerHTML = meetings.map((m) => `
+      <div class="prow">
+        <div class="pn">${m.title_ar}<small>${fmtTime(m.starts_at)} · ${m.place_ar || ''} · ${m.status === 'confirmed' ? 'معتمد' : 'مقترح'}</small></div>
+        <div class="pp">${m.status === 'confirmed' ? '✅' : `<button class="btn" data-conf="${m.id}">اعتماد</button>`}</div>
+      </div>`).join('');
+    box.querySelectorAll('[data-conf]').forEach((b) => b.addEventListener('click', async () => {
+      b.disabled = true;
+      await api(`/api/meetings/${b.dataset.conf}/confirm`, { method: 'POST' });
+      await loadAgenda();
+    }));
+  } catch (e) { box.textContent = 'تعذر تحميل الجدول.'; }
+}
+
+async function loadDiplomacy() {
+  const box = $('#dipBlock');
+  if (!box) return;
+  try {
+    const d = await api('/api/diplomacy');
+    box.innerHTML = `
+      <div class="h" style="margin-top:12px">الدبلوماسية <small>${d.agreements.length} اتفاقية</small></div>
+      <div class="muted">أقرب الدول: ${d.partners.slice(0, 3).map((p) => p.name_ar).join(' · ')}</div>
+      <div class="muted" style="margin-top:3px">أكثر توترًا: ${d.tense.slice(0, 3).map((p) => p.name_ar).join(' · ')}</div>
+      ${d.markets.length ? `<div class="muted" style="margin-top:6px">الأسواق: ${d.markets.slice(0, 4).map((m) => `${m.commodity} ${num(m.price_usd, 1)}`).join(' · ')}</div>` : ''}`;
+  } catch (e) { /* ignore */ }
+}
+
 function renderCountry() {
   const c = state.selected;
   if (!c) { $('#sheetBody').innerHTML = '<div class="skel">اختر دولة من الخريطة لعرض ملفها.</div>'; return; }
