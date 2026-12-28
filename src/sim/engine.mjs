@@ -145,7 +145,7 @@ export async function advance(worldId, nowMs = Date.now()) {
 
     if (steps > 0) {
       const { driftMarkets } = await import('../diplomacy.mjs');
-      try { await driftMarkets(worldId, elapsedHours); } catch (e) { console.error('markets', e.message); }
+      try { await driftMarkets(worldId, elapsedHours, tx.query); } catch (e) { console.error('markets', e.message); }
     }
 
     const newLastMs = startMs + toIndex * tickMs;

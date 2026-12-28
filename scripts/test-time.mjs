@@ -8,7 +8,8 @@ const ok = (label, cond, extra = '') => console.log(`${cond ? 'PASS' : 'FAIL'}  
 const d = await db();
 const w0 = await getWorld();
 
-// 0. baseline
+// 0. sync to now first (a dev database may be days behind), then take a baseline
+await advance(w0.id);
 const before = (await d.query('SELECT count(*)::int n FROM events WHERE world_id=$1', [w0.id])).rows[0].n;
 
 // 1. the world is already at real Cairo time (catch-up to now)

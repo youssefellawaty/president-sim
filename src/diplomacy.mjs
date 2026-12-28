@@ -93,13 +93,15 @@ export async function seedMarkets(worldId) {
   }
 }
 
-export async function driftMarkets(worldId, hours) {
-  const d = await db();
-  const rows = (await d.query('SELECT commodity, price_usd FROM world_markets WHERE world_id=$1', [worldId])).rows;
+// Runs inside the caller's transaction so it never opens a second connection
+// (a nested db() call would deadlock while the advance holds the lock).
+export async function driftMarkets(worldId, hours, q) {
+  const query = q || (async (t, p) => (await db()).query(t, p));
+  const rows = (await query('SELECT commodity, price_usd FROM world_markets WHERE world_id=$1', [worldId])).rows;
   for (const r of rows) {
     const change = (Math.random() - 0.5) * 1.2 * Math.min(3, Math.max(0.2, hours / 24));
     const next = Math.max(1, Number(r.price_usd) * (1 + change / 100));
-    await d.query('UPDATE world_markets SET price_usd=$3, change_pct=$4, updated_at=now() WHERE world_id=$1 AND commodity=$2',
+    await query('UPDATE world_markets SET price_usd=$3, change_pct=$4, updated_at=now() WHERE world_id=$1 AND commodity=$2',
       [worldId, r.commodity, Math.round(next * 100) / 100, Math.round(change * 100) / 100]);
   }
 }
