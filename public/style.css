@@ -166,3 +166,26 @@ body{overflow:hidden}
 .callbtn.decline,.callbtn.end{background:linear-gradient(180deg,#b8563f,#8d3f2d);border-color:#d06a50}
 .callbtn.on{box-shadow:0 0 0 2px var(--gold) inset}
 .call-note{font-size:10px;color:var(--muted);margin-top:12px;line-height:1.6}
+
+/* ═══ إصلاحات الموبايل: منع النص المقطوع وتوسيع اللوحة السفلية ═══ */
+.prow{min-width:0}
+.prow .pn{min-width:0;overflow-wrap:anywhere;word-break:break-word}
+.prow .pp{flex:0 0 auto}
+.govrow{min-width:0;gap:8px}
+.govrow .g{min-width:0;flex:1}
+.govrow .g span{overflow-wrap:anywhere;word-break:break-word}
+.govrow .s{flex:0 0 auto;white-space:nowrap}
+.kv .v{overflow-wrap:anywhere}
+.h{flex-wrap:wrap}
+.sheet-body{overflow-x:hidden}
+@media (max-width:430px){
+  .sheet{height:44vh;height:44dvh}
+  .sheet.expanded{height:80vh;height:80dvh}
+  .sheet-body{padding:8px 10px 14px}
+  .sheet-tabs .tab{font-size:10px}
+  .btn{padding:9px 11px;min-height:38px}
+  .topbar{padding:8px 10px}
+  .republic{font-size:10px}
+  .office{font-size:8.5px}
+  .econ-strip{overflow-x:auto}
+}
