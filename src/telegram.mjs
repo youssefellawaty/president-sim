@@ -252,7 +252,15 @@ export async function handleUpdate(update, worldId) {
     return { ok: true, denied: true };
   }
 
-  const reply = await handlePresidentMessage(worldId, text);
+  // Same brain as the in-game assistant: free Arabic, real numbers, real actions.
+  let reply;
+  try {
+    const assistant = await import('./assistant.mjs');
+    const r = await assistant.handleAssistantMessage(worldId, text, { channel: 'telegram' });
+    reply = r.text;
+  } catch (e) {
+    reply = await handlePresidentMessage(worldId, text);
+  }
   await safeSend(chatId, reply);
   await d.query(`INSERT INTO telegram_log (world_id,direction,chat_id,text,meta) VALUES ($1,'out',$2,$3,'{"kind":"reply"}')`, [worldId, chatId, reply.slice(0, 400)]);
   return { ok: true, replied: true };
