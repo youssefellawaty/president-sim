@@ -122,6 +122,42 @@ app.post('/api/advance', wrap(async (req, res) => {
   res.json({ ok: true, ...r });
 }));
 
+
+app.get('/api/government', wrap(async (req, res) => {
+  const w = await getWorld();
+  const d = await db();
+  const pm = (await d.query(`SELECT name, role_ar, office_ar FROM officials WHERE world_id=$1 AND role_ar='رئيس الوزراء' LIMIT 1`, [w.id])).rows[0] || null;
+  const ministries = (await d.query(
+    `SELECT m.id, m.name_ar, m.portfolio_ar, m.kpi_ar, m.employees, ms.minister_name, ms.performance, ms.budget_egp, ms.spent_egp, ms.satisfaction
+     FROM ministries m JOIN ministry_state ms ON ms.ministry_id=m.id AND ms.world_id=$1
+     ORDER BY ms.budget_egp DESC`, [w.id])).rows;
+  const egy = (await d.query('SELECT budget_revenue, budget_expense, gdp_usd, debt_usd FROM egypt_state WHERE world_id=$1', [w.id])).rows[0];
+  const projects = (await d.query(
+    `SELECT p.id, p.name_ar, p.cost_egp, p.spent_egp, p.progress, p.due_at, p.status, m.name_ar AS ministry, g.name_ar AS governorate
+     FROM projects p LEFT JOIN ministries m ON m.id=p.ministry_id LEFT JOIN governorates g ON g.id=p.governorate_id
+     WHERE p.world_id=$1 ORDER BY p.progress DESC LIMIT 40`, [w.id])).rows;
+  res.json({
+    pm,
+    budget: {
+      revenue: egy.budget_revenue, expense: egy.budget_expense, gdp: egy.gdp_usd, debt: egy.debt_usd,
+      deficit: Number(egy.budget_expense) - Number(egy.budget_revenue),
+    },
+    ministries, projects,
+  });
+}));
+
+app.get('/api/ministries/:id', wrap(async (req, res) => {
+  const w = await getWorld();
+  const d = await db();
+  const m = (await d.query(
+    `SELECT m.*, ms.minister_name, ms.performance, ms.budget_egp, ms.spent_egp, ms.satisfaction, ms.issues
+     FROM ministries m JOIN ministry_state ms ON ms.ministry_id=m.id AND ms.world_id=$1 WHERE m.id=$2`, [w.id, req.params.id])).rows[0];
+  if (!m) return res.status(404).json({ error: 'not found' });
+  const projects = (await d.query('SELECT * FROM projects WHERE world_id=$1 AND ministry_id=$2 ORDER BY progress DESC LIMIT 20', [w.id, req.params.id])).rows;
+  const events = (await d.query('SELECT id, occurred_at, title_ar, severity FROM events WHERE world_id=$1 ORDER BY occurred_at DESC LIMIT 10', [w.id])).rows;
+  res.json({ ministry: m, projects, events });
+}));
+
 app.get('/api/decisions', wrap(async (req, res) => {
   const w = await getWorld();
   const d = await db();

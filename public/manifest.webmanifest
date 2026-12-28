@@ -1,0 +1,19 @@
+{
+  "name": "PRESIDENT — محاكاة عالم الرئيس",
+  "short_name": "الرئيس",
+  "description": "محاكاة رئاسية مستمرة لمصر والعالم تعمل بالوقت الحقيقي.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#060b16",
+  "theme_color": "#0a1220",
+  "categories": ["games", "simulation"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -186,3 +186,57 @@ CREATE TABLE IF NOT EXISTS world_log (
   meta JSONB DEFAULT '{}'::jsonb
 );
 CREATE INDEX IF NOT EXISTS world_log_time ON world_log (world_id, at DESC);
+
+-- ===== Phase 3: government, ministries, projects =====
+CREATE TABLE IF NOT EXISTS ministries (
+  id TEXT PRIMARY KEY,
+  name_ar TEXT NOT NULL,
+  portfolio_ar TEXT,
+  share_of_budget NUMERIC,
+  employees INTEGER,
+  kpi_ar TEXT,
+  priority INTEGER DEFAULT 3
+);
+
+CREATE TABLE IF NOT EXISTS ministry_state (
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  ministry_id TEXT NOT NULL REFERENCES ministries(id) ON DELETE CASCADE,
+  minister_name TEXT,
+  minister_title TEXT DEFAULT 'وزير',
+  performance NUMERIC DEFAULT 60,
+  budget_egp NUMERIC,
+  spent_egp NUMERIC DEFAULT 0,
+  satisfaction NUMERIC DEFAULT 60,
+  issues JSONB DEFAULT '[]'::jsonb,
+  updated_at TIMESTAMPTZ,
+  PRIMARY KEY (world_id, ministry_id)
+);
+
+CREATE TABLE IF NOT EXISTS officials (
+  id BIGSERIAL PRIMARY KEY,
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  role_ar TEXT NOT NULL,
+  office_ar TEXT,
+  ministry_id TEXT,
+  governorate_id TEXT,
+  traits JSONB DEFAULT '{}'::jsonb,
+  memory JSONB DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS projects (
+  id BIGSERIAL PRIMARY KEY,
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  name_ar TEXT NOT NULL,
+  ministry_id TEXT,
+  governorate_id TEXT,
+  cost_egp NUMERIC,
+  spent_egp NUMERIC DEFAULT 0,
+  progress NUMERIC DEFAULT 0,
+  started_at TIMESTAMPTZ,
+  due_at TIMESTAMPTZ,
+  status TEXT DEFAULT 'running',
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS projects_world ON projects (world_id, status);

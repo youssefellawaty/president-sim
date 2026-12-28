@@ -102,3 +102,20 @@ body{overflow:hidden}
 .absence-body .stat{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
 .absence-body .stat span{background:#0b1524;border:1px solid var(--line);border-radius:10px;padding:4px 9px;font-size:11px}
 .skel{color:var(--muted);font-size:12px;padding:10px 2px}
+
+.sheet-tabs .tab{font-size:10.5px;padding:7px 1px}
+.mgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.mcard{border:1px solid rgba(200,162,74,.16);border-radius:12px;padding:8px;background:#0b1524}
+.mcard .nm{font-size:11px;font-weight:700;line-height:1.35;margin-bottom:3px}
+.mcard .mn{font-size:9.5px;color:var(--muted)}
+.mcard .bar{height:4px;border-radius:3px;background:#16243a;margin:6px 0 4px;overflow:hidden}
+.mcard .bar i{display:block;height:100%;background:linear-gradient(90deg,#c8a24a,#e4cd8e)}
+.mcard .meta{display:flex;justify-content:space-between;font-size:9px;color:var(--muted);direction:ltr}
+.prow{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid rgba(200,162,74,.08);font-size:11px}
+.prow .pn{flex:1}
+.prow .pn small{display:block;color:var(--muted);font-size:9px}
+.prow .pp{color:var(--gold-soft);font-size:10px;direction:ltr;white-space:nowrap}
+.budgetbar{display:flex;gap:6px;margin:8px 0}
+.budgetbar div{flex:1;background:#0b1524;border:1px solid rgba(200,162,74,.16);border-radius:10px;padding:6px 8px}
+.budgetbar .k{font-size:9px;color:var(--muted);display:block}
+.budgetbar .v{font-size:11.5px;font-weight:700;color:var(--gold-soft);direction:ltr;display:block}

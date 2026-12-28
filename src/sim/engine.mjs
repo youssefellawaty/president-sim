@@ -23,8 +23,7 @@ export async function advance(worldId, nowMs = Date.now()) {
     const lastMs = new Date(world.last_tick_at).getTime();
     const fromIndex = Math.floor((lastMs - startMs) / tickMs);
     const toIndex = Math.floor((nowMs - startMs) / tickMs);
-    const steps = toIndex - fromIndex;
-    if (steps <= 0) return { steps: 0, world, events: 0, notifications: 0 };
+    const steps = Math.max(0, toIndex - fromIndex);
 
     const egy = (await tx.query('SELECT * FROM egypt_state WHERE world_id=$1', [worldId])).rows[0];
     if (!egy) throw new Error('egypt state missing');
@@ -129,6 +128,21 @@ export async function advance(worldId, nowMs = Date.now()) {
       }
     }
 
+    // ---- projects and ministry budgets advance with real elapsed time ----
+    const elapsedHours = steps * dtHours;
+    await tx.query(
+      `UPDATE projects SET
+         progress = LEAST(100, GREATEST(0, ROUND(EXTRACT(EPOCH FROM (now() - started_at)) * 100.0 / NULLIF(EXTRACT(EPOCH FROM (due_at - started_at)),0)))),
+         spent_egp = LEAST(cost_egp, cost_egp * LEAST(1, EXTRACT(EPOCH FROM (now() - started_at)) / NULLIF(EXTRACT(EPOCH FROM (due_at - started_at)),0))),
+         status = CASE WHEN now() >= due_at THEN 'completed' ELSE 'running' END
+       WHERE world_id=$1 AND status='running'`, [worldId]);
+    await tx.query(
+      `UPDATE ministry_state ms SET
+         spent_egp = LEAST(ms.budget_egp, COALESCE(ms.spent_egp,0) + ms.budget_egp * ($2::numeric / 8760.0)),
+         performance = LEAST(100, GREATEST(0, COALESCE(ms.performance,60) + (COALESCE(ms.satisfaction,60) - COALESCE(ms.performance,60)) * 0.001 * $2)),
+         updated_at = now()
+       WHERE ms.world_id=$1`, [worldId, elapsedHours]);
+
     const newLastMs = startMs + toIndex * tickMs;
 
     // ---- single write-back ----
@@ -176,17 +190,19 @@ export async function advance(worldId, nowMs = Date.now()) {
       );
     }
 
-    await tx.query(
-      `INSERT INTO sim_ticks (world_id, window_index)
-       SELECT $1, g FROM generate_series($2::bigint + 1, $3::bigint) g
-       ON CONFLICT DO NOTHING`,
-      [worldId, fromIndex, toIndex],
-    );
-    await tx.query('UPDATE worlds SET last_tick_at=$2 WHERE id=$1', [worldId, new Date(newLastMs).toISOString()]);
-    await tx.query(
-      `INSERT INTO world_log (world_id,window_index,at,kind,text_ar,meta) VALUES ($1,$2,$3,'advance',$4,$5)`,
-      [worldId, toIndex, new Date(newLastMs).toISOString(), `تقدّم العالم ${steps} نافذة (${round((steps * world.tick_seconds) / 3600, 2)} ساعة)`, JSON.stringify({ steps, events: events.length })],
-    );
+    if (steps > 0) {
+      await tx.query(
+        `INSERT INTO sim_ticks (world_id, window_index)
+         SELECT $1, g FROM generate_series($2::bigint + 1, $3::bigint) g
+         ON CONFLICT DO NOTHING`,
+        [worldId, fromIndex, toIndex],
+      );
+      await tx.query('UPDATE worlds SET last_tick_at=$2 WHERE id=$1', [worldId, new Date(newLastMs).toISOString()]);
+      await tx.query(
+        `INSERT INTO world_log (world_id,window_index,at,kind,text_ar,meta) VALUES ($1,$2,$3,'advance',$4,$5)`,
+        [worldId, toIndex, new Date(newLastMs).toISOString(), `تقدّم العالم ${steps} نافذة (${round((steps * world.tick_seconds) / 3600, 2)} ساعة)`, JSON.stringify({ steps, events: events.length })],
+      );
+    }
 
     return { steps, from: new Date(lastMs).toISOString(), to: new Date(newLastMs).toISOString(), events: events.length, notifications: notifications.length };
   });

@@ -177,6 +177,7 @@ function setTab(tab) {
 function renderTab() {
   if (state.tab === 'country') renderCountry();
   if (state.tab === 'egypt') renderEgypt();
+  if (state.tab === 'gov') renderGovernment();
   if (state.tab === 'events') renderEvents();
   if (state.tab === 'assistant') renderAssistant();
 }
@@ -294,6 +295,56 @@ function showGovernorate(id) {
       <div class="t">${g.name_ar} — محافظة</div>
       <div class="b">المحافظ: ${g.governor_name || '—'} · السكان: ${num(g.population)} · المساحة: ${num(g.area_km2)} كم²<br>
       مشروعات جارية: ${num(g.projects_active)} · متعثرة: ${num(g.projects_delayed)} · رضا المواطنين: ${num(g.satisfaction, 0)}%</div>
+    </div>`);
+}
+
+let govCache = null;
+async function renderGovernment() {
+  const body = $('#sheetBody');
+  if (!govCache) body.innerHTML = '<div class="skel">جارٍ تحميل الحكومة…</div>';
+  try {
+    govCache = govCache || await api('/api/government');
+  } catch (e) {
+    body.innerHTML = `<div class="skel">تعذر تحميل الحكومة: ${e.message}</div>`;
+    return;
+  }
+  const g = govCache;
+  const b = g.budget || {};
+  const bn = (v) => (v == null ? '—' : `${num(Number(v) / 1e9, 0)} مليار`);
+  body.innerHTML = `
+    <div class="h">مجلس الوزراء <small>${g.pm ? 'رئيس الوزراء: ' + g.pm.name : ''}</small></div>
+    <div class="budgetbar">
+      <div><span class="k">إيرادات</span><span class="v">${bn(b.revenue)}</span></div>
+      <div><span class="k">مصروفات</span><span class="v">${bn(b.expense)}</span></div>
+      <div><span class="k">عجز</span><span class="v">${bn(b.deficit)}</span></div>
+    </div>
+    <div class="mgrid">
+      ${g.ministries.map((m) => `
+        <div class="mcard" data-ministry="${m.id}">
+          <div class="nm">${m.name_ar.replace('وزارة ', '')}</div>
+          <div class="mn">${m.minister_name || '—'}</div>
+          <div class="bar"><i style="width:${Math.max(4, Math.min(100, Number(m.performance) || 0))}%"></i></div>
+          <div class="meta"><span>${num(Number(m.budget_egp) / 1e9, 0)} مليار</span><span>${num(m.performance, 0)}%</span></div>
+        </div>`).join('')}
+    </div>
+    <div class="h" style="margin-top:14px">المشروعات الجارية <small>${g.projects.length}</small></div>
+    ${g.projects.slice(0, 10).map((p) => `
+      <div class="prow"><div class="pn">${p.name_ar}<small>${p.ministry || ''} · ${p.governorate || ''}</small></div>
+      <div class="pp">${num(p.progress, 0)}%</div></div>`).join('')}
+    <div class="note">الوزراء والمحافظون شخصيات افتراضية داخل المحاكاة. الميزانيات مبنية على نسبة من مصروفات الموازنة الفعلية.</div>`;
+  body.querySelectorAll('[data-ministry]').forEach((el) => el.addEventListener('click', () => showMinistry(el.dataset.ministry)));
+}
+
+async function showMinistry(id) {
+  const m = (govCache?.ministries || []).find((x) => x.id === id);
+  if (!m) return;
+  const projects = (govCache?.projects || []).filter((p) => p.ministry === m.name_ar);
+  $('#sheetBody').insertAdjacentHTML('afterbegin', `
+    <div class="ev" style="border-color:rgba(200,162,74,.4)">
+      <div class="t">${m.name_ar}</div>
+      <div class="b">${m.portfolio_ar || ''}<br>الوزير: ${m.minister_name || '—'} · الموظفون: ${num(m.employees)}<br>
+      الميزانية: ${num(Number(m.budget_egp) / 1e9, 1)} مليار ج.م · المصروف: ${num(Number(m.spent_egp) / 1e9, 1)} مليار<br>
+      الأداء: ${num(m.performance, 0)}% · الرضا: ${num(m.satisfaction, 0)}% · المؤشر: ${m.kpi_ar || '—'}</div>
     </div>`);
 }
 

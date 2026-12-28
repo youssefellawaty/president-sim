@@ -212,7 +212,9 @@ export async function seed({ reset = false } = {}) {
       `INSERT INTO egypt_state (world_id,gdp_usd,gdp_growth,inflation,fx_egp_usd,unemployment,reserves_usd,debt_usd,budget_revenue,budget_expense,population,tourism_revenue,stability,public_satisfaction,updated_at)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,now())`,
       [wid, egyptGdp, 4.0, pick(wb.inflation, 'EGY'), pick(wb.fx_rate, 'EGY'), pick(wb.unemployment, 'EGY'), pick(wb.reserves, 'EGY'),
-        egyptGdp * (egyptDebt / 100), egyptGdp * 0.21, egyptGdp * 0.27, pick(wb.population, 'EGY'), null, 62, 58],
+        // budget figures are in EGP: GDP(USD) x FX x share of GDP
+        egyptGdp * (egyptDebt ? egyptDebt / 100 : 0.9), egyptGdp * pick(wb.fx_rate, 'EGY') * 0.21, egyptGdp * pick(wb.fx_rate, 'EGY') * 0.27,
+        pick(wb.population, 'EGY'), null, 62, 58],
     );
   }
 
