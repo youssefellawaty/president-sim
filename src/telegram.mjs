@@ -257,8 +257,22 @@ export async function handleUpdate(update, worldId) {
   return { ok: true, replied: true };
 }
 
+export async function webhookSecret() {
+  if (process.env.TELEGRAM_WEBHOOK_SECRET) return process.env.TELEGRAM_WEBHOOK_SECRET;
+  const d = await db();
+  const row = (await d.query("SELECT value FROM app_settings WHERE key='telegram_webhook_secret'")).rows[0];
+  return (row && row.value) || '';
+}
+
+export async function botUsername() {
+  if (process.env.TELEGRAM_BOT_USERNAME) return process.env.TELEGRAM_BOT_USERNAME.replace(/^@/, '');
+  const d = await db();
+  const row = (await d.query("SELECT value FROM app_settings WHERE key='telegram_bot_username'")).rows[0];
+  return (row && row.value) || '';
+}
+
 export async function setupWebhook() {
-  const secret = process.env.TELEGRAM_WEBHOOK_SECRET || '';
+  const secret = await webhookSecret();
   const url = `${BASE_URL}/api/telegram/webhook`;
   return tg('setWebhook', { url, secret_token: secret || undefined, allowed_updates: ['message', 'edited_message', 'callback_query'] });
 }

@@ -192,7 +192,7 @@ app.get('/api/ministries/:id', wrap(async (req, res) => {
 
 // ===== مريم: Telegram secretary =====
 app.post('/api/telegram/webhook', wrap(async (req, res) => {
-  const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
+  const secret = await mariam.webhookSecret();
   if (secret && req.get('x-telegram-bot-api-secret-token') !== secret) return res.status(401).json({ ok: false });
   const w = await getWorld();
   res.json(await mariam.handleUpdate(req.body || {}, w.id));
@@ -206,7 +206,7 @@ app.get('/api/telegram/status', wrap(async (req, res) => {
 app.post('/api/telegram/link-code', wrap(async (req, res) => {
   const w = await getWorld();
   const code = await mariam.makeLinkCode(w.id);
-  const bot = process.env.TELEGRAM_BOT_USERNAME || null;
+  const bot = (await mariam.botUsername()) || null;
   res.json({ code, bot, instructions: bot ? `افتح تليجرام وابعت للبوت @${bot}: /start ${code}` : `ابعت للبوت: /start ${code}` });
 }));
 
