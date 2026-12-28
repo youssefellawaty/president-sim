@@ -441,7 +441,23 @@ async function showMinistry(id) {
       <div class="b">${m.portfolio_ar || ''}<br>الوزير: ${m.minister_name || '—'} · الموظفون: ${num(m.employees)}<br>
       الميزانية: ${num(Number(m.budget_egp) / 1e9, 1)} مليار ج.م · المصروف: ${num(Number(m.spent_egp) / 1e9, 1)} مليار<br>
       الأداء: ${num(m.performance, 0)}% · الرضا: ${num(m.satisfaction, 0)}% · المؤشر: ${m.kpi_ar || '—'}</div>
+      <div style="display:flex;gap:6px;margin-top:8px">
+        <input id="mOrder" placeholder="توجيه للوزير…" style="flex:1;padding:9px;border-radius:10px;border:1px solid var(--line);background:#0a1220;color:var(--text);font-family:inherit;font-size:12px" />
+        <button class="btn gold" id="mOrderSend">إرسال</button>
+      </div>
+      <div class="note" id="mOrderMsg"></div>
     </div>`);
+  $('#mOrderSend').addEventListener('click', async () => {
+    const t = $('#mOrder').value.trim();
+    if (!t) return;
+    $('#mOrderSend').disabled = true;
+    try {
+      await api(`/api/ministries/${id}/order`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: t }) });
+      $('#mOrder').value = '';
+      $('#mOrderMsg').textContent = '✅ اتسجل التوجيه وبعته للوزير.';
+    } catch (e) { $('#mOrderMsg').textContent = 'تعذر إرسال التوجيه.'; }
+    $('#mOrderSend').disabled = false;
+  });
 }
 
 function renderEvents() {
@@ -604,7 +620,7 @@ async function renderInstitution() {
     <div class="h" style="margin-top:14px">مبادرات مريم <small>${pend.length} تنتظر قرارك</small></div>
     ${pend.length ? pend.map((i) => `
       <div class="card" style="margin:8px 0;padding:10px;border:1px solid var(--line);border-radius:12px;background:#0b1524">
-        <div style="font-weight:700;font-size:12.5px">${i.title_ar}</div>
+        <div style="font-weight:700;font-size:12.5px">${i.title_ar}${i.source === 'governor' ? ' <small style="color:var(--gold-soft)">· من المحافظ</small>' : ''}</div>
         <div style="font-size:11.5px;color:var(--muted);line-height:1.7;margin:4px 0 8px">${i.body_ar || ''}</div>
         <div style="display:flex;gap:6px">
           <button class="btn gold" data-init="${i.id}" data-act="accept">اعتمد</button>

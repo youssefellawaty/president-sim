@@ -77,13 +77,26 @@ export async function generateInitiatives(worldId) {
     });
   }
 
+  // طلبات المحافظين: محافظة رضاها ضعيف أو مشروع متعطل فيها بيطلب تدخل الرئيس.
+  const gov = (await d.query(
+    `SELECT g.name_ar, gs.satisfaction FROM governorates g JOIN governorate_state gs ON gs.governorate_id=g.id AND gs.world_id=$1
+     ORDER BY gs.satisfaction ASC LIMIT 1`, [worldId])).rows[0];
+  if (gov && Number(gov.satisfaction) < 55) {
+    ideas.push({
+      kind: 'governorate',
+      source: 'governor',
+      title_ar: `طلب محافظ ${gov.name_ar}`,
+      body_ar: `رضا المواطنين في المحافظة عند ${Math.round(gov.satisfaction)}%. المحافظ بيطلب جلسة مع حضرتك لمراجعة المشروعات المتعطلة والميزانية.`,
+    });
+  }
+
   let created = 0;
   for (const idea of ideas) {
     if (have.has(idea.title_ar)) continue;
     if (pending.length + created >= 3) break;
     await d.query(
-      'INSERT INTO initiatives (world_id,title_ar,body_ar,kind) VALUES ($1,$2,$3,$4)',
-      [worldId, idea.title_ar, idea.body_ar, idea.kind]);
+      'INSERT INTO initiatives (world_id,title_ar,body_ar,kind,source) VALUES ($1,$2,$3,$4,$5)',
+      [worldId, idea.title_ar, idea.body_ar, idea.kind, idea.source || 'mariam']);
     created += 1;
   }
   return { created };

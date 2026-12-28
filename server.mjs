@@ -287,6 +287,29 @@ app.get('/api/government', wrap(async (req, res) => {
   });
 }));
 
+// توجيه رئاسي مباشر لوزير: بيتسجل قرار + ذكرى عند الوزير + إشعار.
+app.post('/api/ministries/:id/order', wrap(async (req, res) => {
+  const w = await getWorld();
+  const d = await db();
+  const text = String((req.body || {}).text || '').trim();
+  if (!text) return res.status(400).json({ error: 'text required' });
+  const m = (await d.query(
+    `SELECT m.id, m.name_ar, ms.minister_name FROM ministries m JOIN ministry_state ms ON ms.ministry_id=m.id AND ms.world_id=$1 WHERE m.id=$2`,
+    [w.id, req.params.id])).rows[0];
+  if (!m) return res.status(404).json({ error: 'not_found' });
+  await d.query(
+    `INSERT INTO decisions (world_id,title_ar,description_ar,cost_egp,status,started_at) VALUES ($1,$2,$3,NULL,'executing',now())`,
+    [w.id, `توجيه رئاسي إلى ${m.name_ar}`, text]);
+  const off = (await d.query('SELECT id FROM officials WHERE world_id=$1 AND name=$2 LIMIT 1', [w.id, m.minister_name])).rows[0];
+  if (off) {
+    await d.query('UPDATE officials SET memory = memory || $3::jsonb WHERE id=$1 AND world_id=$2',
+      [off.id, w.id, JSON.stringify([{ at: new Date().toISOString(), note: 'توجيه من الرئيس: ' + text }])]);
+  }
+  await d.query(`INSERT INTO notifications (world_id,level,title_ar,body_ar) VALUES ($1,'info',$2,$3)`,
+    [w.id, 'توجيه إلى ' + m.name_ar, text]);
+  res.json({ ok: true, ministry: m.name_ar, order: text });
+}));
+
 app.get('/api/ministries/:id', wrap(async (req, res) => {
   const w = await getWorld();
   const d = await db();
@@ -525,7 +548,7 @@ app.get('/api/institution', wrap(async (req, res) => {
      ORDER BY CASE role_kind WHEN 'chief_of_staff' THEN 0 WHEN 'adviser' THEN 1 ELSE 2 END, id`, [w.id])).rows;
   await generateInitiatives(w.id);
   const initiatives = (await d.query(
-    `SELECT id, title_ar, body_ar, kind, status, created_at FROM initiatives
+    `SELECT id, title_ar, body_ar, kind, source, status, created_at FROM initiatives
      WHERE world_id=$1 ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, created_at DESC LIMIT 12`, [w.id])).rows;
   const documents = (await d.query(
     `SELECT id, title_ar, body_ar, kind, created_at, signed_at FROM documents WHERE world_id=$1 ORDER BY created_at DESC LIMIT 20`, [w.id])).rows;
