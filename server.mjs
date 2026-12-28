@@ -4,6 +4,7 @@ import path from 'node:path';
 import { db, migrate } from './src/db.mjs';
 import { advance, getWorld } from './src/sim/engine.mjs';
 import * as mariam from './src/telegram.mjs';
+import { ACTIONS, actOnEvent } from './src/sim/event-actions.mjs';
 
 const app = express();
 // Schema is idempotent (CREATE TABLE IF NOT EXISTS); run it once per process so new tables exist.
@@ -99,6 +100,25 @@ app.get('/api/events', wrap(async (req, res) => {
      WHERE e.world_id=$1 AND ($2::text IS NULL OR e.category=$2)
      ORDER BY e.occurred_at DESC LIMIT $3`, [w.id, cat, limit])).rows;
   res.json({ count: rows.length, events: rows });
+}));
+
+
+app.get('/api/events/:id', wrap(async (req, res) => {
+  const w = await getWorld();
+  const d = await db();
+  const ev = (await d.query(
+    `SELECT e.*, c.name_ar AS country_name, g.name_ar AS governorate_name, gs.governor_name
+     FROM events e LEFT JOIN countries c ON c.id=e.country_id LEFT JOIN governorates g ON g.id=e.governorate_id
+     LEFT JOIN governorate_state gs ON gs.governorate_id=e.governorate_id AND gs.world_id=e.world_id
+     WHERE e.id=$1 AND e.world_id=$2`, [Number(req.params.id), w.id])).rows[0];
+  if (!ev) return res.status(404).json({ error: 'not found' });
+  res.json({ event: ev, actions: ACTIONS });
+}));
+
+app.post('/api/events/:id/action', wrap(async (req, res) => {
+  const w = await getWorld();
+  const r = await actOnEvent(w.id, Number(req.params.id), req.body?.action);
+  res.json(r);
 }));
 
 app.get('/api/absence-report', wrap(async (req, res) => {

@@ -217,7 +217,7 @@ function renderBriefing(world) {
       <div class="k">إشعارات تحتاج انتباهك</div><div class="v ar">${num(unread)}</div>
     </div>
     <div class="h" style="margin-top:12px">آخر التطورات</div>
-    ${top.length ? top.map((x) => `<div class="ev"><div class="t">${x.title_ar}</div><div class="m"><span class="badge ${x.severity}">${sevLabel(x.severity)}</span><span>${fmtTime(x.occurred_at)}</span></div></div>`).join('') : '<div class="skel">لا أحداث بعد.</div>'}`;
+    ${top.length ? top.map((x) => `<div class="ev" data-open="${x.id}"><div class="t">${x.title_ar}</div><div class="m"><span class="badge ${x.severity}">${sevLabel(x.severity)}</span><span>${fmtTime(x.occurred_at)}</span></div></div>`).join('') : '<div class="skel">لا أحداث بعد.</div>'}`;
 }
 
 function renderCountry() {
@@ -362,11 +362,54 @@ function renderEvents() {
   $('#sheetBody').innerHTML = `
     <div class="h">سجل الأحداث <small>${nf.format(list.length)} حدث</small></div>
     ${list.length ? list.map((e) => `
-      <div class="ev" data-event="${e.id}">
+      <div class="ev" data-event="${e.id}" data-open="${e.id}">
         <div class="t">${e.title_ar}</div>
         <div class="b">${e.body_ar || ''}</div>
         <div class="m"><span class="badge ${e.severity}">${sevLabel(e.severity)}</span><span>${label[e.category] || e.category}</span><span>${e.place_ar || ''}</span><span>${fmtTime(e.occurred_at)}</span></div>
       </div>`).join('') : '<div class="skel">لا أحداث بعد.</div>'}`;
+  wireEventClicks();
+}
+
+async function openEvent(id) {
+  const body = $('#sheetBody');
+  body.innerHTML = '<div class="skel">جارٍ تحميل الحدث…</div>';
+  try {
+    const { event: ev, actions } = await api('/api/events/' + id);
+    body.innerHTML = `
+      <div class="h">${ev.title_ar}</div>
+      <div class="muted">${ev.body_ar || ''}</div>
+      <div class="kv" style="margin-top:8px">
+        <div class="k">الوقت</div><div class="v ar">${fmtTime(ev.occurred_at)}</div>
+        <div class="k">التصنيف</div><div class="v ar">${ev.category}</div>
+        <div class="k">الأهمية</div><div class="v ar">${sevLabel(ev.severity)}</div>
+        <div class="k">المكان</div><div class="v ar">${ev.place_ar || '—'}</div>
+        ${ev.governorate_name ? `<div class="k">المحافظة</div><div class="v ar">${ev.governorate_name}${ev.governor_name ? ' — ' + ev.governor_name : ''}</div>` : ''}
+        <div class="k">الحالة</div><div class="v ar">${ev.status === 'actioned' ? 'تم اتخاذ إجراء' : 'مفتوح'}</div>
+      </div>
+      <div class="h" style="margin-top:12px">قرارات متاحة</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">
+        ${actions.map((a) => `<button class="btn" data-act="${a.id}">${a.label_ar}</button>`).join('')}
+      </div>
+      <div class="note">كل إجراء بيتسجل كقرار رئاسي ويطلع منه حدث متابعة بتقرير مطلوب خلال ٤٨ ساعة.</div>`;
+    body.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', async () => {
+      b.disabled = true; b.textContent = '…';
+      try {
+        const r = await api(`/api/events/${id}/action`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: b.dataset.act }) });
+        b.textContent = 'تم ✅';
+        state.events = (await api('/api/events?limit=40')).events;
+        if (r.follow_event_id) setTimeout(() => openEvent(r.follow_event_id), 700);
+      } catch (e) { b.textContent = 'فشل'; }
+    }));
+  } catch (e) {
+    body.innerHTML = `<div class="skel">تعذر تحميل الحدث: ${e.message}</div>`;
+  }
+}
+
+function wireEventClicks() {
+  document.querySelectorAll('[data-open]').forEach((el) => el.addEventListener('click', (e) => {
+    if (e.target.closest('a')) return;
+    openEvent(el.dataset.open);
+  }));
 }
 
 async function renderAssistant() {
