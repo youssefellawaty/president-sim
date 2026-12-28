@@ -46,7 +46,9 @@ export function ruleIntent(text) {
     ['تضامن', 'social'], ['بيئة', 'environment'], ['سياحة', 'tourism'], ['ثقافة', 'culture'], ['شباب', 'youth'],
     ['تموين', 'supply'], ['ري', 'water'], ['مياه', 'water'], ['عمل', 'labour'], ['تنمية محلية', 'localdev'],
   ];
-  const ministry = ministryMap.find(([k]) => t.includes(k))?.[1] || null;
+  // «ري» appears inside «تقرير» — strip the word before matching ministry keywords.
+  const probe = t.replace(/تقرير/g, ' ').replace(/تقارير/g, ' ');
+  const ministry = ministryMap.find(([k]) => probe.includes(k))?.[1] || null;
   if (/تقرير/.test(t)) return { intent: 'ask_report', ministry_id: ministry };
   if (/زيارة|أزور|ازور/.test(t)) return { intent: 'request_visit', ministry_id: ministry, note: t };
   if (/اجتماع|أقابل|اقابل|قابل|يجي|تعالي/.test(t)) return { intent: 'request_meeting', ministry_id: ministry, official_name: null, note: t };
