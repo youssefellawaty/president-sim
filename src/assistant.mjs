@@ -96,7 +96,13 @@ async function respond(worldId, text, parsed, ctx) {
   }
 
   if (parsed.intent === 'request_meeting') {
-    const when = parsed.when && !Number.isNaN(Date.parse(parsed.when)) ? new Date(parsed.when) : new Date(Date.now() + 86400000);
+    let when = parsed.when && !Number.isNaN(Date.parse(parsed.when)) ? new Date(parsed.when) : new Date(Date.now() + 86400000);
+    // "بكرة الصبح" يعني موعد صباحي، مش نفس الساعة بكرة.
+    const t = String(text || '');
+    if (!/\d/.test(t)) {
+      const hour = /صبح|الصبح|بدري/.test(t) ? 9 : /(بعد الضهر|الضهر|ظهر)/.test(t) ? 14 : /(بالليل|مسا|المسا|ليلا)/.test(t) ? 20 : null;
+      if (hour != null) when = cairoHour(when, hour);
+    }
     const mins = parsed.ministry_id ? (await d.query(
       `SELECT ms.minister_name, m.name_ar FROM ministry_state ms JOIN ministries m ON m.id=ms.ministry_id WHERE ms.world_id=$1 AND m.id=$2`, [worldId, parsed.ministry_id])).rows[0] : null;
     const withName = parsed.official_name || mins?.minister_name || 'رئيس الوزراء';
@@ -199,6 +205,21 @@ export async function officialDetail(worldId, id) {
   const mem = (await d.query('SELECT text_ar, kind, created_at FROM character_memory WHERE world_id=$1 AND official_id=$2 ORDER BY created_at DESC LIMIT 20', [worldId, id])).rows;
   const conv = (await d.query('SELECT role, text_ar, created_at FROM conversations WHERE world_id=$1 AND official_id=$2 ORDER BY created_at DESC LIMIT 20', [worldId, id])).rows.reverse();
   return { official: off, memory: mem, conversation: conv };
+}
+
+// يحوّل التاريخ لنفس اليوم لكن بساعة محددة بتوقيت القاهرة (مهما كان توقيت السيرفر).
+function cairoOffsetMinutes(date) {
+  const p = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    .formatToParts(date).reduce((a, x) => (a[x.type] = x.value, a), {});
+  const asUTC = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second);
+  return (asUTC - date.getTime()) / 60000;
+}
+function cairoHour(base, hour) {
+  const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' })
+    .formatToParts(base).reduce((a, x) => (a[x.type] = x.value, a), {});
+  const naive = Date.UTC(+p.year, +p.month - 1, +p.day, hour, 0, 0);
+  const off = cairoOffsetMinutes(new Date(naive));
+  return new Date(naive - off * 60000);
 }
 
 export async function confirmMeeting(worldId, meetingId) {
