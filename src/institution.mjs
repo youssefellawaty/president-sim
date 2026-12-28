@@ -27,9 +27,11 @@ export async function seedInstitution(worldId) {
 // مريم تقترح مبادرة واحدة محددة لما تلاقي حاجة محتاجة قرار. القواعد بس — مفيش أرقام مخترعة.
 export async function generateInitiatives(worldId) {
   const d = await db();
-  const pending = (await d.query("SELECT title_ar FROM initiatives WHERE world_id=$1 AND status='pending'", [worldId])).rows.map((r) => r.title_ar);
+  const pending = (await d.query(
+    "SELECT title_ar FROM initiatives WHERE world_id=$1 AND created_at > now() - interval '7 days'", [worldId])).rows.map((r) => r.title_ar);
+  const pendingCount = (await d.query("SELECT count(*)::int AS n FROM initiatives WHERE world_id=$1 AND status='pending'", [worldId])).rows[0].n;
   const have = new Set(pending);
-  if (pending.length >= 3) return { created: 0 };
+  if (pendingCount >= 3) return { created: 0 };
 
   const ideas = [];
 
@@ -93,7 +95,7 @@ export async function generateInitiatives(worldId) {
   let created = 0;
   for (const idea of ideas) {
     if (have.has(idea.title_ar)) continue;
-    if (pending.length + created >= 3) break;
+    if (pendingCount + created >= 3) break;
     await d.query(
       'INSERT INTO initiatives (world_id,title_ar,body_ar,kind,source) VALUES ($1,$2,$3,$4,$5)',
       [worldId, idea.title_ar, idea.body_ar, idea.kind, idea.source || 'mariam']);
