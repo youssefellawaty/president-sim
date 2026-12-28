@@ -240,3 +240,36 @@ CREATE TABLE IF NOT EXISTS projects (
   created_at TIMESTAMPTZ DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS projects_world ON projects (world_id, status);
+
+-- ===== Telegram secretary (مريم) =====
+CREATE TABLE IF NOT EXISTS telegram_links (
+  chat_id BIGINT PRIMARY KEY,
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  username TEXT,
+  first_name TEXT,
+  linked_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS telegram_codes (
+  code TEXT PRIMARY KEY,
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ DEFAULT now(),
+  used_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS telegram_log (
+  id BIGSERIAL PRIMARY KEY,
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  direction TEXT NOT NULL,
+  chat_id BIGINT,
+  text TEXT,
+  meta JSONB DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS telegram_log_time ON telegram_log (world_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS telegram_state (
+  world_id INTEGER PRIMARY KEY REFERENCES worlds(id) ON DELETE CASCADE,
+  last_digest_on DATE,
+  last_poll_at TIMESTAMPTZ
+);

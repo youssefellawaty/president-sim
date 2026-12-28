@@ -1,10 +1,17 @@
 // PRESIDENT – WORLD SIMULATION :: web server (API + client)
 import express from 'express';
 import path from 'node:path';
-import { db } from './src/db.mjs';
+import { db, migrate } from './src/db.mjs';
 import { advance, getWorld } from './src/sim/engine.mjs';
+import * as mariam from './src/telegram.mjs';
 
 const app = express();
+// Schema is idempotent (CREATE TABLE IF NOT EXISTS); run it once per process so new tables exist.
+let migrated = null;
+app.use((req, res, next) => {
+  if (!migrated) migrated = migrate().catch((e) => { migrated = null; console.error('migrate failed', e.message); });
+  migrated.then(() => next()).catch(() => next());
+});
 app.use(express.json({ limit: '256kb' }));
 app.use(express.static(path.resolve('public'), { maxAge: '1h', index: 'index.html' }));
 
@@ -119,7 +126,11 @@ app.get('/api/cron/tick', wrap(async (req, res) => {
 app.post('/api/advance', wrap(async (req, res) => {
   const w = await getWorld();
   const r = await advance(w.id);
-  res.json({ ok: true, ...r });
+  let telegram = null;
+  if (mariam.isConfigured()) {
+    try { telegram = await mariam.dispatchNotifications(w.id); } catch (e) { telegram = { error: e.message }; }
+  }
+  res.json({ ok: true, ...r, telegram });
 }));
 
 
@@ -156,6 +167,39 @@ app.get('/api/ministries/:id', wrap(async (req, res) => {
   const projects = (await d.query('SELECT * FROM projects WHERE world_id=$1 AND ministry_id=$2 ORDER BY progress DESC LIMIT 20', [w.id, req.params.id])).rows;
   const events = (await d.query('SELECT id, occurred_at, title_ar, severity FROM events WHERE world_id=$1 ORDER BY occurred_at DESC LIMIT 10', [w.id])).rows;
   res.json({ ministry: m, projects, events });
+}));
+
+
+// ===== مريم: Telegram secretary =====
+app.post('/api/telegram/webhook', wrap(async (req, res) => {
+  const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
+  if (secret && req.get('x-telegram-bot-api-secret-token') !== secret) return res.status(401).json({ ok: false });
+  const w = await getWorld();
+  res.json(await mariam.handleUpdate(req.body || {}, w.id));
+}));
+
+app.get('/api/telegram/status', wrap(async (req, res) => {
+  const w = await getWorld();
+  res.json(await mariam.telegramStatus(w.id));
+}));
+
+app.post('/api/telegram/link-code', wrap(async (req, res) => {
+  const w = await getWorld();
+  const code = await mariam.makeLinkCode(w.id);
+  const bot = process.env.TELEGRAM_BOT_USERNAME || null;
+  res.json({ code, bot, instructions: bot ? `افتح تليجرام وابعت للبوت @${bot}: /start ${code}` : `ابعت للبوت: /start ${code}` });
+}));
+
+app.post('/api/telegram/setup', wrap(async (req, res) => {
+  res.json({ ok: true, result: await mariam.setupWebhook() });
+}));
+
+app.get('/api/telegram/dispatch', wrap(async (req, res) => {
+  const w = await getWorld();
+  await advance(w.id);
+  const sent = await mariam.dispatchNotifications(w.id);
+  const digest = await mariam.maybeDailyDigest(w.id);
+  res.json({ ok: true, ...sent, digest });
 }));
 
 app.get('/api/decisions', wrap(async (req, res) => {

@@ -138,6 +138,14 @@ async function loadAll() {
   const params = new URLSearchParams(location.search);
   const wantedCountry = params.get('country');
   const wantedTab = params.get('tab');
+  const wantedEvent = params.get('event');
+  if (wantedEvent) {
+    setTab('events');
+    setTimeout(() => {
+      const el = document.querySelector(`[data-event="${wantedEvent}"]`);
+      if (el) { el.scrollIntoView({ block: 'center' }); el.style.borderColor = 'rgba(228,205,142,.8)'; }
+    }, 400);
+  }
   if (wantedCountry && state.byId.get(wantedCountry)) { selectCountry(wantedCountry); }
   else if (wantedTab) { setTab(wantedTab); }
   else if (state.tab === 'country' && !state.selected) renderBriefing(world);
@@ -354,18 +362,39 @@ function renderEvents() {
   $('#sheetBody').innerHTML = `
     <div class="h">سجل الأحداث <small>${nf.format(list.length)} حدث</small></div>
     ${list.length ? list.map((e) => `
-      <div class="ev">
+      <div class="ev" data-event="${e.id}">
         <div class="t">${e.title_ar}</div>
         <div class="b">${e.body_ar || ''}</div>
         <div class="m"><span class="badge ${e.severity}">${sevLabel(e.severity)}</span><span>${label[e.category] || e.category}</span><span>${e.place_ar || ''}</span><span>${fmtTime(e.occurred_at)}</span></div>
       </div>`).join('') : '<div class="skel">لا أحداث بعد.</div>'}`;
 }
 
-function renderAssistant() {
-  $('#sheetBody').innerHTML = `
-    <div class="h">المساعد الرئاسي</div>
-    <div class="muted">مرحلة لاحقة: محادثة عربية طبيعية لتحويل طلباتك إلى إجراءات (اجتماعات، تقارير، زيارات).</div>
-    <div class="note">المرحلة الحالية: الخريطة العالمية وملفات الدول ومصر ومحرك الوقت المستمر.</div>`;
+async function renderAssistant() {
+  const body = $('#sheetBody');
+  body.innerHTML = `
+    <div class="h">مريم — السكرتيرة الرئاسية <small>تليجرام</small></div>
+    <div class="muted">مريم تبعتلك الأحداث العاجلة والمهمة على تليجرام، والتقرير الصباحي كل يوم ٨ الصبح، وتقدر تكلّمها بالعربي.</div>
+    <div id="tgBox" class="note">جارٍ التحقق من الربط…</div>
+    <button class="btn gold" id="btnLinkTg" style="margin-top:10px;width:100%">ربط تليجرام</button>`;
+  try {
+    const st = await api('/api/telegram/status');
+    const box = $('#tgBox');
+    if (!st.configured) {
+      box.innerHTML = 'البوت جاهز في اللعبة بس محتاج توكن البوت على السيرفر (إعداد لمرة واحدة).';
+    } else if (st.linked) {
+      box.innerHTML = `✅ مربوط بحساب ${st.linked.first_name || st.linked.username || st.linked.chat_id}<br>رسائل في الانتظار: ${st.pending_notifications}`;
+    } else {
+      box.innerHTML = 'مش مربوط بعد — اضغط «ربط تليجرام» وابعت الكود للبوت.';
+    }
+  } catch (e) {
+    $('#tgBox').textContent = 'تعذر قراءة حالة الربط: ' + e.message;
+  }
+  $('#btnLinkTg').addEventListener('click', async () => {
+    try {
+      const r = await api('/api/telegram/link-code', { method: 'POST' });
+      $('#tgBox').innerHTML = `كود الربط: <b style="font-size:16px;letter-spacing:2px">${r.code}</b><br>${r.bot ? 'ابعت للبوت @' + r.bot + ':' : 'ابعت للبوت:'}<br><code>/start ${r.code}</code><br><small>الكود صالح ساعة واحدة.</small>`;
+    } catch (e) { $('#tgBox').textContent = 'تعذر إنشاء الكود: ' + e.message; }
+  });
 }
 
 const sevLabel = (s) => ({ critical: 'عاجل جدًا', high: 'عاجل', medium: 'مهم', low: 'عادي' }[s] || s);
