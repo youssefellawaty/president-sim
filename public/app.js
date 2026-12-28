@@ -531,6 +531,7 @@ async function renderAssistant() {
       <button class="btn" data-q="عايز أقابل وزير الصحة بكرة">اجتماع مع وزير</button>
       <button class="btn" id="btnOfficials">الشخصيات</button>
       <button class="btn gold" id="btnInstitution">المؤسسة الرئاسية</button>
+      <button class="btn" id="btnCall">📞 اتصل بمريم</button>
       <button class="btn" id="btnLinkTg">ربط تليجرام</button>
     </div>
     <div id="tgBox" class="note" style="margin-top:8px">…</div>`;
@@ -584,6 +585,7 @@ async function renderAssistant() {
   body.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => send(b.dataset.q)));
   $('#btnOfficials').addEventListener('click', renderOfficials);
   $('#btnInstitution').addEventListener('click', renderInstitution);
+  $('#btnCall').addEventListener('click', () => openCall('out'));
 
   try {
     const tg = await api('/api/telegram/status');
@@ -741,3 +743,265 @@ $('#sheetHandle').addEventListener('click', () => $('#sheet').classList.toggle('
     $('#sheetBody').innerHTML = `<div class="skel">تعذر تحميل البيانات: ${e.message}</div>`;
   }
 })();
+
+/* ══════════════════════════════════════════════════════════════════
+   مريم بالصوت — مكالمات حقيقية جوه اللعبة (Web Speech أساسي)
+   ══════════════════════════════════════════════════════════════════ */
+const voice = {
+  open: false, dir: 'out', engine: 'web', callId: null, turns: 0,
+  startedAt: 0, timer: null, rec: null, listening: false, speaking: false,
+  muted: false, speaker: true, ringing: null, status: null, busy: false,
+};
+
+function voiceEl() {
+  let el = document.getElementById('callOverlay');
+  if (el) return el;
+  el = document.createElement('div');
+  el.id = 'callOverlay';
+  el.className = 'call hidden';
+  el.innerHTML = `
+    <div class="call-card">
+      <div class="call-glow"></div>
+      <img class="call-photo" src="/mariam.jpg" alt="مريم" />
+      <div class="call-name">مريم</div>
+      <div class="call-role">السكرتيرة الرئاسية</div>
+      <div class="call-status" id="callStatus">…</div>
+      <div class="call-timer" id="callTimer">00:00</div>
+      <div class="call-live" id="callLive"></div>
+      <div class="call-typed" id="callTyped">
+        <input id="callInput" placeholder="اكتب لو الميكروفون مش شغال…" />
+        <button class="btn" id="callSend">إرسال</button>
+      </div>
+      <div class="call-actions" id="callActions"></div>
+      <div class="call-note" id="callNote"></div>
+    </div>`;
+  document.body.appendChild(el);
+  return el;
+}
+
+function voiceSupported() {
+  return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+}
+
+function pickArabicVoice() {
+  const vs = window.speechSynthesis ? speechSynthesis.getVoices() : [];
+  return vs.find((v) => /ar[-_]EG/i.test(v.lang)) || vs.find((v) => /^ar/i.test(v.lang)) || null;
+}
+
+function speakMary(text, onDone) {
+  if (!window.speechSynthesis || !voice.speaker) { onDone && onDone(); return; }
+  try { speechSynthesis.cancel(); } catch (_) {}
+  const u = new SpeechSynthesisUtterance(text);
+  const v = pickArabicVoice();
+  if (v) u.voice = v;
+  u.lang = 'ar-EG';
+  u.rate = 1.02;
+  u.pitch = 1.05;
+  u.onstart = () => { voice.speaking = true; setCallStatus('مريم بتتكلم…', 'speaking'); };
+  u.onend = () => { voice.speaking = false; onDone && onDone(); };
+  u.onerror = () => { voice.speaking = false; onDone && onDone(); };
+  speechSynthesis.speak(u);
+}
+
+function setCallStatus(txt, kind) {
+  const el = document.getElementById('callStatus');
+  if (!el) return;
+  el.textContent = txt;
+  el.className = 'call-status' + (kind ? ' ' + kind : '');
+}
+
+function callTimerStart() {
+  voice.startedAt = Date.now();
+  clearInterval(voice.timer);
+  voice.timer = setInterval(() => {
+    const s = Math.floor((Date.now() - voice.startedAt) / 1000);
+    const el = document.getElementById('callTimer');
+    if (el) el.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  }, 1000);
+}
+
+function renderCallActions() {
+  const box = document.getElementById('callActions');
+  if (!box) return;
+  if (voice.ringing) {
+    box.innerHTML = `
+      <button class="callbtn decline" id="cbDecline" aria-label="رفض"><span>رفض</span></button>
+      <button class="callbtn answer" id="cbAnswer" aria-label="رد"><span>رد</span></button>`;
+    document.getElementById('cbAnswer').onclick = () => answerCall();
+    document.getElementById('cbDecline').onclick = () => endCall(true);
+    return;
+  }
+  box.innerHTML = `
+    <button class="callbtn end" id="cbEnd" aria-label="إنهاء"><span>إنهاء</span></button>
+    <button class="callbtn ${voice.muted ? 'on' : ''}" id="cbMute" aria-label="كتم"><span>${voice.muted ? 'إلغاء الكتم' : 'كتم'}</span></button>
+    <button class="callbtn ${voice.speaker ? 'on' : ''}" id="cbSpk" aria-label="الصوت"><span>الصوت</span></button>`;
+  document.getElementById('cbEnd').onclick = () => endCall();
+  document.getElementById('cbMute').onclick = () => { voice.muted = !voice.muted; if (voice.muted) stopListening(); else if (!voice.speaking) startListening(); renderCallActions(); };
+  document.getElementById('cbSpk').onclick = () => { voice.speaker = !voice.speaker; if (!voice.speaker) { try { speechSynthesis.cancel(); } catch (_) {} } renderCallActions(); };
+}
+
+function ringStart() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    const beep = (t, f) => {
+      const o = ctx.createOscillator(); const g = ctx.createGain();
+      o.frequency.value = f; o.type = 'sine';
+      o.connect(g); g.connect(ctx.destination);
+      g.gain.setValueAtTime(0.0001, ctx.currentTime + t);
+      g.gain.exponentialRampToValueAtTime(0.12, ctx.currentTime + t + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t + 0.45);
+      o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.5);
+    };
+    const loop = () => { beep(0, 620); beep(0.5, 780); };
+    loop();
+    voice.ringingCtx = ctx;
+    voice.ringing = setInterval(loop, 2200);
+  } catch (_) {}
+}
+
+function ringStop() {
+  clearInterval(voice.ringing);
+  voice.ringing = null;
+  try { voice.ringingCtx && voice.ringingCtx.close(); } catch (_) {}
+}
+
+async function incomingCallCheck() {
+  if (voice.open) return;
+  try {
+    const r = await api('/api/voice/incoming');
+    if (r && r.call) openCall('in', r);
+  } catch (_) {}
+}
+
+async function openCall(dir, meta = {}) {
+  const el = voiceEl();
+  el.classList.remove('hidden');
+  voice.open = true; voice.dir = dir; voice.turns = 0; voice.muted = false; voice.speaker = true;
+  document.getElementById('callTimer').textContent = '00:00';
+  document.getElementById('callLive').textContent = '';
+  document.getElementById('callTyped').style.display = 'flex';
+  try { voice.status = await api('/api/voice/status'); voice.engine = voice.status.engine || 'web'; } catch (_) { voice.engine = 'web'; }
+  const note = document.getElementById('callNote');
+  if (note) note.textContent = (voice.status && voice.status.note_ar) || '';
+  if (dir === 'in') {
+    setCallStatus(meta.reason ? `بتتصل بخصوص: ${meta.reason}` : 'مكالمة واردة من مريم', 'incoming');
+    renderCallActions();
+    ringStart();
+  } else {
+    setCallStatus('جارٍ الاتصال بمريم…', 'calling');
+    renderCallActions();
+    setTimeout(() => answerCall('out'), 1400);
+  }
+}
+
+async function answerCall(dir) {
+  ringStop();
+  voice.ringing = null;
+  renderCallActions();
+  callTimerStart();
+  try {
+    const r = await api('/api/voice/call', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'start', engine: voice.engine, direction: voice.dir }) });
+    voice.callId = r.call_id;
+  } catch (_) {}
+  const hello = voice.dir === 'out'
+    ? 'أيوه يا سيادة الرئيس، مريم معاك. تحت أمرك.'
+    : 'مساء الخير يا سيادة الرئيس، مريم. فيه حاجة محتاجة قرارك بسرعة، تحب أقولها دلوقتي؟';
+  setCallStatus('مريم بتتكلم…', 'speaking');
+  speakMary(hello, () => { if (!voice.muted) startListening(); });
+}
+
+function stopListening() {
+  voice.listening = false;
+  try { voice.rec && voice.rec.stop(); } catch (_) {}
+  voice.rec = null;
+}
+
+function startListening() {
+  if (!voice.open || voice.muted || voice.busy) return;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { setCallStatus('الميكروفون مش متاح — اكتب طلبك تحت', 'warn'); return; }
+  stopListening();
+  const rec = new SR();
+  rec.lang = 'ar-EG';
+  rec.continuous = true;
+  rec.interimResults = true;
+  rec.maxAlternatives = 1;
+  let finalText = '';
+  rec.onstart = () => { voice.listening = true; setCallStatus('مريم بتسمعك…', 'listening'); };
+  rec.onresult = (ev) => {
+    // مقاطعة: لو الرئيس بدأ يتكلم ومريم بتتكلم، نوقف صوتها فورًا.
+    if (voice.speaking) { try { speechSynthesis.cancel(); } catch (_) {} voice.speaking = false; }
+    let interim = '';
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      const t = ev.results[i][0].transcript;
+      if (ev.results[i].isFinal) finalText += t; else interim += t;
+    }
+    const live = document.getElementById('callLive');
+    if (live) live.textContent = (finalText + interim).trim();
+    if (finalText.trim().length > 1 && (ev.results[ev.results.length - 1].isFinal)) {
+      const said = finalText.trim(); finalText = '';
+      stopListening();
+      handleVoiceTurn(said);
+    }
+  };
+  rec.onerror = (e) => {
+    voice.listening = false;
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') setCallStatus('محتاج إذن الميكروفون — من إعدادات المتصفح', 'warn');
+    else if (e.error === 'no-speech') setTimeout(() => { if (voice.open && !voice.speaking) startListening(); }, 400);
+  };
+  rec.onend = () => {
+    voice.listening = false;
+    // لو المكالمة لسه شغالة ومريم مش بتتكلم، نرجع نسمع تاني
+    if (voice.open && !voice.speaking && !voice.busy && !voice.muted) setTimeout(() => { if (voice.open && !voice.listening && !voice.speaking) startListening(); }, 500);
+  };
+  try { rec.start(); } catch (_) {}
+  voice.rec = rec;
+}
+
+async function handleVoiceTurn(text) {
+  if (!text || voice.busy) return;
+  voice.busy = true;
+  voice.turns += 1;
+  setCallStatus('لحظة…', 'thinking');
+  const live = document.getElementById('callLive');
+  if (live) live.textContent = 'أنت: ' + text;
+  try {
+    const r = await api('/api/voice/turn', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+    voice.busy = false;
+    speakMary(r.text, () => { if (voice.open && !voice.muted) startListening(); });
+  } catch (e) {
+    voice.busy = false;
+    speakMary('معلش يا سيادة الرئيس، حصلت مشكلة في الاتصال. ممكن تجرب تاني؟', () => { if (voice.open && !voice.muted) startListening(); });
+  }
+}
+
+async function endCall(declined) {
+  ringStop();
+  clearInterval(voice.timer);
+  try { speechSynthesis.cancel(); } catch (_) {}
+  stopListening();
+  const el = document.getElementById('callOverlay');
+  if (el) el.classList.add('hidden');
+  voice.open = false;
+  if (voice.callId) {
+    try { await api('/api/voice/call', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'end', call_id: voice.callId, turns: voice.turns }) }); } catch (_) {}
+  }
+  voice.callId = null;
+}
+
+// إرسال مكتوب من داخل المكالمة (بديل الميكروفون)
+document.addEventListener('click', (ev) => {
+  if (ev.target && ev.target.id === 'callSend') {
+    const inp = document.getElementById('callInput');
+    const t = (inp.value || '').trim();
+    if (!t) return;
+    inp.value = '';
+    stopListening();
+    handleVoiceTurn(t);
+  }
+});
+
+setTimeout(() => { try { pickArabicVoice(); } catch (_) {} incomingCallCheck(); }, 2500);
+setInterval(() => { incomingCallCheck(); }, 90000);

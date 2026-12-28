@@ -10,6 +10,7 @@ import * as assistant from './src/assistant.mjs';
 import { aiReady } from './src/ai.mjs';
 import * as diplomacy from './src/diplomacy.mjs';
 import { seedInstitution, generateInitiatives, decideInitiative } from './src/institution.mjs';
+import * as voice from './src/voice.mjs';
 
 const app = express();
 // Schema is idempotent (CREATE TABLE IF NOT EXISTS); run it once per process so new tables exist.
@@ -588,6 +589,38 @@ app.get('/api/documents', wrap(async (req, res) => {
   const rows = (await d.query(
     'SELECT id, title_ar, body_ar, kind, created_at, signed_at, signed_by FROM documents WHERE world_id=$1 ORDER BY created_at DESC LIMIT 50', [w.id])).rows;
   res.json({ documents: rows });
+}));
+
+// ── مريم بالصوت ────────────────────────────────────────────────────────────
+app.get('/api/voice/status', wrap(async (req, res) => {
+  const w = await getWorld();
+  res.json(await voice.voiceStatus(w.id));
+}));
+
+app.get('/api/voice/incoming', wrap(async (req, res) => {
+  const w = await getWorld();
+  res.json(await voice.incomingCall(w.id));
+}));
+
+app.post('/api/voice/turn', wrap(async (req, res) => {
+  const w = await getWorld();
+  const text = String((req.body || {}).text || '').trim();
+  if (!text) return res.status(400).json({ error: 'text required' });
+  res.json(await voice.voiceReply(w.id, text));
+}));
+
+app.post('/api/voice/call', wrap(async (req, res) => {
+  const w = await getWorld();
+  const { action, engine, direction, call_id: callId, turns } = req.body || {};
+  if (action === 'start') {
+    const id = await voice.startCallLog(w.id, engine === 'live' ? 'live' : 'web', direction === 'in' ? 'in' : 'out');
+    return res.json({ call_id: id });
+  }
+  if (action === 'end' && callId) {
+    await voice.endCallLog(w.id, Number(callId), Number(turns) || 0);
+    return res.json({ ok: true });
+  }
+  res.status(400).json({ error: 'unknown action' });
 }));
 
 const port = process.env.PORT || 3000;

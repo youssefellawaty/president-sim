@@ -135,3 +135,34 @@ body{overflow:hidden}
 .chat .msg.her .bubble{position:relative}
 .chat .msg.her .bubble::before{content:'';display:inline-block;width:18px;height:18px;border-radius:50%;
   background:url('/mariam-96.jpg') center/cover;vertical-align:-4px;margin-inline-end:6px;border:1px solid var(--line)}
+
+/* ═══ مكالمة مريم ═══ */
+.call{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;
+  background:radial-gradient(circle at 50% 15%,#12233c 0%,#050a13 60%);backdrop-filter:blur(6px)}
+.call.hidden{display:none}
+.call-card{width:min(94vw,420px);padding:26px 20px 22px;border-radius:26px;text-align:center;
+  background:linear-gradient(180deg,#0e1a2b,#080e18);border:1px solid rgba(200,162,74,.35);
+  box-shadow:0 30px 70px rgba(0,0,0,.6);position:relative;overflow:hidden}
+.call-glow{position:absolute;inset:-40% -20% auto -20%;height:220px;background:radial-gradient(circle,rgba(200,162,74,.25),transparent 70%);pointer-events:none}
+.call-photo{width:120px;height:120px;border-radius:50%;object-fit:cover;border:3px solid var(--gold);
+  box-shadow:0 10px 30px rgba(0,0,0,.5);position:relative}
+.call-name{font-size:20px;font-weight:900;margin-top:12px;color:var(--gold-soft)}
+.call-role{font-size:11.5px;color:var(--muted);margin-top:2px}
+.call-status{font-size:12.5px;margin-top:14px;color:var(--text);min-height:18px}
+.call-status.listening{color:#6cc48b}
+.call-status.speaking{color:var(--gold-soft)}
+.call-status.thinking{color:#9fb6d6}
+.call-status.incoming{color:#e8d9a8}
+.call-status.warn{color:#e08a72}
+.call-timer{font-variant-numeric:tabular-nums;font-size:13px;color:var(--muted);margin-top:4px;direction:ltr}
+.call-live{font-size:11.5px;color:var(--muted);min-height:34px;margin-top:10px;line-height:1.7;max-height:66px;overflow:auto}
+.call-typed{display:flex;gap:6px;margin-top:8px}
+.call-typed input{flex:1;padding:10px;border-radius:10px;border:1px solid var(--line);background:#0a1220;color:var(--text);font-family:inherit;font-size:12px}
+.call-actions{display:flex;justify-content:center;gap:14px;margin-top:16px}
+.callbtn{width:64px;height:64px;border-radius:50%;border:1px solid rgba(255,255,255,.14);background:#16233a;color:var(--text);
+  font-family:inherit;font-size:10.5px;font-weight:700;cursor:pointer;display:grid;place-items:center;padding:0}
+.callbtn span{display:block;line-height:1.2}
+.callbtn.answer{background:linear-gradient(180deg,#3f9e63,#2f7a4b);border-color:#4fbe78}
+.callbtn.decline,.callbtn.end{background:linear-gradient(180deg,#b8563f,#8d3f2d);border-color:#d06a50}
+.callbtn.on{box-shadow:0 0 0 2px var(--gold) inset}
+.call-note{font-size:10px;color:var(--muted);margin-top:12px;line-height:1.6}

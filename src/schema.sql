@@ -407,3 +407,15 @@ CREATE INDEX IF NOT EXISTS documents_world ON documents (world_id, created_at DE
 -- Phase C: signatures on documents
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS signed_at TIMESTAMPTZ;
 ALTER TABLE documents ADD COLUMN IF NOT EXISTS signed_by TEXT;
+
+-- ===== Voice calls (مريم بالصوت) =====
+CREATE TABLE IF NOT EXISTS voice_calls (
+  id BIGSERIAL PRIMARY KEY,
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  engine TEXT NOT NULL DEFAULT 'web',
+  direction TEXT DEFAULT 'out',
+  turns INTEGER DEFAULT 0,
+  started_at TIMESTAMPTZ DEFAULT now(),
+  ended_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS voice_calls_world ON voice_calls (world_id, started_at DESC);
