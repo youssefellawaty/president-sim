@@ -797,10 +797,17 @@ function speakMary(text, onDone) {
   u.lang = 'ar-EG';
   u.rate = 1.02;
   u.pitch = 1.05;
-  u.onstart = () => { voice.speaking = true; setCallStatus('مريم بتتكلم…', 'speaking'); };
-  u.onend = () => { voice.speaking = false; onDone && onDone(); };
-  u.onerror = () => { voice.speaking = false; onDone && onDone(); };
+  let started = false, finished = false;
+  const live = document.getElementById('callLive');
+  if (live) live.textContent = 'مريم: ' + text;
+  const finish = () => { if (finished) return; finished = true; voice.speaking = false; onDone && onDone(); };
+  u.onstart = () => { started = true; voice.speaking = true; setCallStatus('مريم بتتكلم…', 'speaking'); };
+  u.onend = finish;
+  u.onerror = finish;
   speechSynthesis.speak(u);
+  // أمان: بعض الأجهزة مالهاش صوت عربي مركّب، فالصوت ممكن ما يبدأش خالص.
+  setTimeout(() => { if (!started) finish(); }, 1200);
+  setTimeout(finish, Math.max(4000, text.length * 90));
 }
 
 function setCallStatus(txt, kind) {
@@ -968,7 +975,10 @@ async function handleVoiceTurn(text) {
   const live = document.getElementById('callLive');
   if (live) live.textContent = 'أنت: ' + text;
   try {
-    const r = await api('/api/voice/turn', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+    const ctrl = new AbortController();
+    const to = setTimeout(() => ctrl.abort(), 15000);
+    const r = await api('/api/voice/turn', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }), signal: ctrl.signal });
+    clearTimeout(to);
     voice.busy = false;
     speakMary(r.text, () => { if (voice.open && !voice.muted) startListening(); });
   } catch (e) {
