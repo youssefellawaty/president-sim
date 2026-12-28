@@ -86,7 +86,14 @@ export async function dispatchNotifications(worldId, limit = 5) {
   let sent = 0;
   for (const n of rows) {
     const text = await eventText(n);
-    const buttons = n.event_id ? [[{ text: '📄 افتح الحدث في اللعبة', url: `${BASE_URL}/?event=${n.event_id}` }]] : null;
+    const buttons = [];
+    if (n.event_id) {
+      buttons.push([{ text: '📄 افتح الحدث في اللعبة', url: `${BASE_URL}/?event=${n.event_id}` }]);
+      buttons.push([
+        { text: '📝 اطلب تقرير', callback_data: `rep:${n.event_id}` },
+        { text: '✅ تم الاطلاع', callback_data: `ack:${n.id}` },
+      ]);
+    }
     try {
       await send(chat.chat_id, text, { buttons });
       await d.query('UPDATE notifications SET delivered_telegram_at=now() WHERE id=$1', [n.id]);
@@ -165,7 +172,48 @@ export async function handlePresidentMessage(worldId, text) {
   return '🎩 تحت أمرك يا سيادة الرئيس.\nأقدر أطلعلك: «تقرير» عام، «تقرير» لأي وزارة، «آخر الأحداث»، أو أجهّز «اجتماع مع …».';
 }
 
+async function handleCallback(cq, worldId) {
+  const d = await db();
+  const chatId = cq.message?.chat?.id;
+  const data = String(cq.data || '');
+  const linked = await linkedChat(worldId);
+  if (!linked || Number(linked.chat_id) !== Number(chatId)) {
+    await tg('answerCallbackQuery', { callback_query_id: cq.id, text: 'غير مصرح' }).catch(() => {});
+    return { ok: true, denied: true };
+  }
+  const [action, idStr] = data.split(':');
+  const id = Number(idStr);
+  if (action === 'ack') {
+    await d.query('UPDATE notifications SET read_at=now() WHERE id=$1 AND world_id=$2', [id, worldId]);
+    await tg('answerCallbackQuery', { callback_query_id: cq.id, text: 'تم' }).catch(() => {});
+    await d.query(`INSERT INTO telegram_log (world_id,direction,chat_id,text,meta) VALUES ($1,'in',$2,$3,$4)`,
+      [worldId, chatId, 'تم الاطلاع', JSON.stringify({ callback: data })]);
+    return { ok: true, acked: true };
+  }
+  if (action === 'rep') {
+    const ev = (await d.query('SELECT * FROM events WHERE id=$1 AND world_id=$2', [id, worldId])).rows[0];
+    await tg('answerCallbackQuery', { callback_query_id: cq.id, text: 'جاري تجهيز التقرير' }).catch(() => {});
+    if (!ev) return { ok: true, missing: true };
+    const gov = ev.governorate_id ? (await d.query('SELECT g.name_ar, gs.governor_name FROM governorates g LEFT JOIN governorate_state gs ON gs.governorate_id=g.id AND gs.world_id=$2 WHERE g.id=$1', [ev.governorate_id, worldId])).rows[0] : null;
+    const text = [
+      `📝 <b>تقرير: ${escapeHtml(ev.title_ar)}</b>`,
+      escapeHtml(ev.body_ar || ''),
+      `التصنيف: ${ev.category} · الأهمية: ${ev.severity}`,
+      `الوقت: ${fmtTime(ev.occurred_at)}`,
+      gov ? `المحافظة: ${gov.name_ar} · المحافظ: ${gov.governor_name || '—'}` : '',
+      'الحالة: مفتوح — في انتظار توجيهاتك.',
+    ].filter(Boolean).join('\n');
+    await safeSend(chatId, text, { buttons: [[{ text: '📄 افتح الحدث', url: `${BASE_URL}/?event=${ev.id}` }]] });
+    await d.query(`INSERT INTO telegram_log (world_id,direction,chat_id,text,meta) VALUES ($1,'out',$2,$3,$4)`,
+      [worldId, chatId, 'تقرير حدث ' + ev.id, JSON.stringify({ event_id: ev.id, kind: 'report' })]);
+    return { ok: true, reported: true };
+  }
+  await tg('answerCallbackQuery', { callback_query_id: cq.id, text: 'غير معروف' }).catch(() => {});
+  return { ok: true };
+}
+
 export async function handleUpdate(update, worldId) {
+  if (update.callback_query) return handleCallback(update.callback_query, worldId);
   const msg = update.message || update.edited_message;
   if (!msg || !msg.text) return { ok: true, ignored: true };
   const chatId = msg.chat.id;
