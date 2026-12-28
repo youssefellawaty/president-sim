@@ -528,7 +528,7 @@ app.get('/api/institution', wrap(async (req, res) => {
     `SELECT id, title_ar, body_ar, kind, status, created_at FROM initiatives
      WHERE world_id=$1 ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, created_at DESC LIMIT 12`, [w.id])).rows;
   const documents = (await d.query(
-    `SELECT id, title_ar, body_ar, kind, created_at FROM documents WHERE world_id=$1 ORDER BY created_at DESC LIMIT 20`, [w.id])).rows;
+    `SELECT id, title_ar, body_ar, kind, created_at, signed_at FROM documents WHERE world_id=$1 ORDER BY created_at DESC LIMIT 20`, [w.id])).rows;
   res.json({
     chief_of_staff: staff.find((x) => x.role_kind === 'chief_of_staff') || null,
     advisers: staff.filter((x) => x.role_kind === 'adviser'),
@@ -546,11 +546,24 @@ app.post('/api/initiatives/:id/act', wrap(async (req, res) => {
   res.json(r);
 }));
 
+// توقيع الرئيس على وثيقة: بيسجل التوقيع ويثبت الوثيقة.
+app.post('/api/documents/:id/sign', wrap(async (req, res) => {
+  const w = await getWorld();
+  const d = await db();
+  const row = (await d.query(
+    `UPDATE documents SET signed_at=now(), signed_by='رئيس الجمهورية'
+     WHERE id=$1 AND world_id=$2 AND signed_at IS NULL RETURNING *`, [Number(req.params.id), w.id])).rows[0];
+  if (!row) return res.status(404).json({ error: 'not_found_or_signed' });
+  await d.query(`INSERT INTO notifications (world_id,level,title_ar,body_ar) VALUES ($1,'info',$2,$3)`,
+    [w.id, 'تم التوقيع: ' + row.title_ar, 'الوثيقة موقعة ومثبتة في الملفات الرئاسية.']);
+  res.json({ document: row });
+}));
+
 app.get('/api/documents', wrap(async (req, res) => {
   const w = await getWorld();
   const d = await db();
   const rows = (await d.query(
-    'SELECT id, title_ar, body_ar, kind, created_at FROM documents WHERE world_id=$1 ORDER BY created_at DESC LIMIT 50', [w.id])).rows;
+    'SELECT id, title_ar, body_ar, kind, created_at, signed_at, signed_by FROM documents WHERE world_id=$1 ORDER BY created_at DESC LIMIT 50', [w.id])).rows;
   res.json({ documents: rows });
 }));
 

@@ -205,10 +205,25 @@ export async function confirmMeeting(worldId, meetingId) {
   const d = await db();
   const m = (await d.query(`UPDATE meetings SET status='confirmed' WHERE id=$1 AND world_id=$2 RETURNING *`, [meetingId, worldId])).rows[0];
   if (!m) return null;
+  const when = new Date(m.starts_at).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', hour12: true });
   await d.query(
     `INSERT INTO events (world_id,occurred_at,category,severity,title_ar,body_ar,place_ar,status,actions,meta,source_kind)
      VALUES ($1,now(),'political','low',$2,$3,$4,'open','[]'::jsonb,$5,'presidential_order')`,
-    [worldId, `اجتماع معتمد: ${m.title_ar}`, `تم اعتماد موعد الاجتماع في ${new Date(m.starts_at).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', hour12: true })}`, m.place_ar, JSON.stringify({ meeting_id: m.id })]);
+    [worldId, `اجتماع معتمد: ${m.title_ar}`, `تم اعتماد موعد الاجتماع في ${when}`, m.place_ar, JSON.stringify({ meeting_id: m.id })]);
+  // محضر الاجتماع يتسجل في الملفات، والذكرى تدخل لملف الشخص المعني.
+  await d.query(
+    `INSERT INTO documents (world_id,title_ar,body_ar,kind,ref_type,ref_id) VALUES ($1,$2,$3,'minutes','meeting',$4)`,
+    [worldId, 'محضر اجتماع: ' + m.title_ar,
+      `الموعد: ${when}\nالمكان: ${m.place_ar || 'قصر الاتحادية'}\nالحضور: ${m.with_name_ar || 'مكتب الرئيس'}\nالحالة: معتمد من رئيس الجمهورية.`,
+      String(m.id)]);
+  if (m.with_official_id) {
+    await d.query(
+      `UPDATE officials SET memory = memory || $3::jsonb WHERE id=$1 AND world_id=$2`,
+      [m.with_official_id, worldId, JSON.stringify([{ at: new Date().toISOString(), note: `اجتماع معتمد: ${m.title_ar}` }])]);
+  }
+  await d.query(
+    `INSERT INTO notifications (world_id,level,title_ar,body_ar) VALUES ($1,'info',$2,$3)`,
+    [worldId, 'اجتماع معتمد: ' + m.title_ar, `تسجل في الأجندة والمحضر اتسجل في الملفات (${when}).`]);
   return m;
 }
 

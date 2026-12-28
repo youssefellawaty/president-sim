@@ -612,8 +612,19 @@ async function renderInstitution() {
         </div>
       </div>`).join('') : '<div class="note">مفيش مبادرات معلقة دلوقتي — مريم بتراجع الموقف كل ٥ دقايق.</div>'}
     <div class="h" style="margin-top:14px">الملفات <small>${d.documents.length}</small></div>
-    ${d.documents.length ? d.documents.map((f) => `<div class="govrow"><div class="g"><span>${f.title_ar}</span><small>${f.kind}</small></div></div>`).join('') : '<div class="note">لسه مفيش ملفات.</div>'}`;
+    ${d.documents.length ? d.documents.map((f) => `<div class="govrow" data-doc="${f.id}">
+        <div class="g"><span>${f.title_ar}</span><small>${f.kind}${f.signed_at ? ' · موقّع ✅' : ''}</small></div>
+        <div class="s">${f.signed_at ? '' : '<button class="btn" data-sign="' + f.id + '">توقيع</button>'}</div>
+      </div>`).join('') : '<div class="note">لسه مفيش ملفات.</div>'}`;
   body.querySelectorAll('[data-off]').forEach((el) => el.addEventListener('click', () => openOfficial(el.dataset.off)));
+  body.querySelectorAll('[data-sign]').forEach((el) => el.addEventListener('click', async (ev) => {
+    ev.stopPropagation();
+    el.disabled = true;
+    try {
+      await api(`/api/documents/${el.dataset.sign}/sign`, { method: 'POST' });
+      renderInstitution();
+    } catch (e) { el.disabled = false; }
+  }));
   body.querySelectorAll('[data-init]').forEach((el) => el.addEventListener('click', async () => {
     el.disabled = true;
     try {
