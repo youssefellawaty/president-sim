@@ -1,0 +1,149 @@
+// PRESIDENT – WORLD SIMULATION :: web server (API + client)
+import express from 'express';
+import path from 'node:path';
+import { db } from './src/db.mjs';
+import { advance, getWorld } from './src/sim/engine.mjs';
+
+const app = express();
+app.use(express.json({ limit: '256kb' }));
+app.use(express.static(path.resolve('public'), { maxAge: '1h', index: 'index.html' }));
+
+const CAIRO = 'Africa/Cairo';
+const wrap = (fn) => (req, res) => fn(req, res).catch((e) => {
+  console.error(e);
+  res.status(500).json({ error: String(e.message || e) });
+});
+
+async function worldNow() {
+  const w = await getWorld();
+  const r = await advance(w.id);
+  return { world: await getWorld(), advanced: r };
+}
+
+app.get('/api/health', wrap(async (req, res) => {
+  const d = await db();
+  const c = (await d.query('SELECT count(*)::int AS n FROM countries')).rows[0].n;
+  res.json({ ok: true, countries: c, engine: 'rules', timezone: CAIRO });
+}));
+
+app.get('/api/world', wrap(async (req, res) => {
+  const { world, advanced } = await worldNow();
+  const d = await db();
+  const egy = (await d.query('SELECT * FROM egypt_state WHERE world_id=$1', [world.id])).rows[0];
+  const notif = (await d.query(
+    `SELECT id, level, title_ar, body_ar, created_at, event_id FROM notifications WHERE world_id=$1 ORDER BY created_at DESC LIMIT 12`, [world.id])).rows;
+  const today = (await d.query(
+    `SELECT count(*)::int AS n FROM events WHERE world_id=$1 AND occurred_at >= date_trunc('day', now() AT TIME ZONE $2) AT TIME ZONE $2`,
+    [world.id, CAIRO])).rows[0].n;
+  res.json({
+    world: { id: world.id, sim_start_at: world.sim_start_at, last_tick_at: world.last_tick_at, tick_seconds: world.tick_seconds, last_seen_at: world.last_seen_at },
+    server_time: new Date().toISOString(),
+    cairo_time: new Date().toLocaleString('ar-EG', { timeZone: CAIRO }),
+    advanced,
+    egypt: egy,
+    notifications: notif,
+    events_today: today,
+  });
+}));
+
+app.get('/api/countries', wrap(async (req, res) => {
+  const w = await getWorld();
+  const d = await db();
+  const rows = (await d.query(
+    `SELECT c.id, c.iso2, c.iso3, c.name_ar, c.name_en, c.capital_ar, c.capital_en, c.region, c.subregion, c.population, c.area_km2,
+            c.gdp_usd, c.gdp_year, c.inflation, c.unemployment, c.currency_code, c.is_un_member, c.is_egypt,
+            cs.gov_type, cs.leader_name, cs.leader_title, cs.stability, cs.tension_with_egypt, cs.relation_label, cs.unrest
+     FROM countries c LEFT JOIN country_state cs ON cs.country_id = c.id AND cs.world_id = $1
+     ORDER BY c.name_ar`, [w.id])).rows;
+  res.json({ count: rows.length, countries: rows });
+}));
+
+app.get('/api/countries/:id', wrap(async (req, res) => {
+  const w = await getWorld();
+  const d = await db();
+  const c = (await d.query(
+    `SELECT c.*, cs.gov_type, cs.leader_name, cs.leader_title, cs.stability, cs.tension_with_egypt, cs.relation_label, cs.unrest, cs.gdp_usd AS sim_gdp
+     FROM countries c LEFT JOIN country_state cs ON cs.country_id=c.id AND cs.world_id=$1 WHERE c.id=$2`, [w.id, req.params.id])).rows[0];
+  if (!c) return res.status(404).json({ error: 'not found' });
+  const events = (await d.query(
+    `SELECT id, occurred_at, category, severity, title_ar, body_ar, status FROM events WHERE world_id=$1 AND country_id=$2 ORDER BY occurred_at DESC LIMIT 10`,
+    [w.id, req.params.id])).rows;
+  res.json({ country: c, events });
+}));
+
+app.get('/api/egypt', wrap(async (req, res) => {
+  const w = await getWorld();
+  const d = await db();
+  const egy = (await d.query('SELECT * FROM egypt_state WHERE world_id=$1', [w.id])).rows[0];
+  const govs = (await d.query(
+    `SELECT g.id, g.name_ar, g.name_en, g.capital_ar, g.area_km2, g.population, gs.governor_name, gs.satisfaction, gs.projects_active, gs.projects_delayed
+     FROM governorates g LEFT JOIN governorate_state gs ON gs.governorate_id=g.id AND gs.world_id=$1 ORDER BY g.population DESC NULLS LAST`, [w.id])).rows;
+  res.json({ egypt: egy, governorates: govs });
+}));
+
+app.get('/api/events', wrap(async (req, res) => {
+  const w = await getWorld();
+  const d = await db();
+  const limit = Math.min(200, Number(req.query.limit) || 40);
+  const cat = req.query.category && req.query.category !== 'all' ? req.query.category : null;
+  const rows = (await d.query(
+    `SELECT e.id, e.occurred_at, e.category, e.severity, e.title_ar, e.body_ar, e.place_ar, e.status, e.country_id, e.governorate_id, c.name_ar AS country_name
+     FROM events e LEFT JOIN countries c ON c.id = e.country_id
+     WHERE e.world_id=$1 AND ($2::text IS NULL OR e.category=$2)
+     ORDER BY e.occurred_at DESC LIMIT $3`, [w.id, cat, limit])).rows;
+  res.json({ count: rows.length, events: rows });
+}));
+
+app.get('/api/absence-report', wrap(async (req, res) => {
+  const w = await getWorld();
+  const d = await db();
+  const since = w.last_seen_at ? new Date(w.last_seen_at) : null;
+  const nowIso = new Date().toISOString();
+  const rows = (await d.query(
+    `SELECT id, occurred_at, category, severity, title_ar, body_ar, place_ar FROM events
+     WHERE world_id=$1 AND ($2::timestamptz IS NULL OR occurred_at > $2) ORDER BY occurred_at DESC LIMIT 200`,
+    [w.id, since ? since.toISOString() : null])).rows;
+  const byCat = {};
+  for (const r of rows) byCat[r.category] = (byCat[r.category] || 0) + 1;
+  await d.query('UPDATE worlds SET last_seen_at=$2 WHERE id=$1', [w.id, nowIso]);
+  const hoursAway = since ? Math.round((Date.now() - since.getTime()) / 3600000 * 10) / 10 : null;
+  res.json({ since: since ? since.toISOString() : null, hours_away: hoursAway, total: rows.length, by_category: byCat, events: rows.slice(0, 60) });
+}));
+
+app.get('/api/cron/tick', wrap(async (req, res) => {
+  const w = await getWorld();
+  const r = await advance(w.id);
+  res.json({ ok: true, cron: true, ...r });
+}));
+
+app.post('/api/advance', wrap(async (req, res) => {
+  const w = await getWorld();
+  const r = await advance(w.id);
+  res.json({ ok: true, ...r });
+}));
+
+app.get('/api/decisions', wrap(async (req, res) => {
+  const w = await getWorld();
+  const d = await db();
+  const rows = (await d.query('SELECT * FROM decisions WHERE world_id=$1 ORDER BY created_at DESC LIMIT 50', [w.id])).rows;
+  res.json({ count: rows.length, decisions: rows });
+}));
+
+app.post('/api/decisions', wrap(async (req, res) => {
+  const w = await getWorld();
+  const d = await db();
+  const { title_ar, description_ar, cost_egp, duration_days } = req.body || {};
+  if (!title_ar) return res.status(400).json({ error: 'title_ar required' });
+  const dueAt = duration_days ? new Date(Date.now() + duration_days * 86400000).toISOString() : null;
+  const r = (await d.query(
+    `INSERT INTO decisions (world_id,title_ar,description_ar,cost_egp,duration_days,status,started_at,due_at)
+     VALUES ($1,$2,$3,$4,$5,'executing',now(),$6) RETURNING *`,
+    [w.id, title_ar, description_ar || null, cost_egp || null, duration_days || null, dueAt])).rows[0];
+  res.json({ decision: r });
+}));
+
+const port = process.env.PORT || 3000;
+if (process.env.VERCEL !== '1') {
+  app.listen(port, () => console.log(`PRESIDENT listening on :${port}`));
+}
+export default app;

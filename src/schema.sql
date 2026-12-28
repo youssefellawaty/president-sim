@@ -1,0 +1,188 @@
+-- PRESIDENT – WORLD SIMULATION :: schema v0.1
+-- Simulation data lives in world-scoped tables; real-world reference data lives in reference tables.
+-- Nothing simulated is ever written into a reference table.
+
+CREATE TABLE IF NOT EXISTS data_sources (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  url TEXT,
+  license TEXT,
+  retrieved_at TIMESTAMPTZ NOT NULL,
+  note TEXT
+);
+
+CREATE TABLE IF NOT EXISTS worlds (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
+  seed BIGINT NOT NULL,
+  sim_start_at TIMESTAMPTZ NOT NULL,
+  last_tick_at TIMESTAMPTZ NOT NULL,
+  tick_seconds INTEGER NOT NULL DEFAULT 300,
+  last_seen_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Idempotency ledger: one row per applied simulation window.
+CREATE TABLE IF NOT EXISTS sim_ticks (
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  window_index BIGINT NOT NULL,
+  applied_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (world_id, window_index)
+);
+
+CREATE TABLE IF NOT EXISTS countries (
+  id TEXT PRIMARY KEY,
+  iso2 TEXT,
+  iso3 TEXT,
+  name_ar TEXT NOT NULL,
+  name_en TEXT NOT NULL,
+  capital_ar TEXT,
+  capital_en TEXT,
+  region TEXT,
+  subregion TEXT,
+  area_km2 NUMERIC,
+  currency_code TEXT,
+  currency_name TEXT,
+  population BIGINT,
+  gdp_usd NUMERIC,
+  gdp_year INTEGER,
+  gdp_per_capita NUMERIC,
+  inflation NUMERIC,
+  unemployment NUMERIC,
+  military_share NUMERIC,
+  reserves_usd NUMERIC,
+  debt_share NUMERIC,
+  fx_rate NUMERIC,
+  borders TEXT[],
+  lat NUMERIC,
+  lon NUMERIC,
+  is_un_member BOOLEAN DEFAULT FALSE,
+  is_egypt BOOLEAN DEFAULT FALSE,
+  data_source TEXT,
+  updated_at TIMESTAMPTZ
+);
+
+-- Per-world simulated state of every country.
+CREATE TABLE IF NOT EXISTS country_state (
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  country_id TEXT NOT NULL REFERENCES countries(id) ON DELETE CASCADE,
+  gov_type TEXT,
+  leader_name TEXT,
+  leader_title TEXT,
+  stability NUMERIC,
+  tension_with_egypt NUMERIC,
+  relation_label TEXT,
+  gdp_usd NUMERIC,
+  inflation NUMERIC,
+  unemployment NUMERIC,
+  unrest NUMERIC,
+  military_index NUMERIC,
+  population BIGINT,
+  updated_at TIMESTAMPTZ,
+  PRIMARY KEY (world_id, country_id)
+);
+
+CREATE TABLE IF NOT EXISTS egypt_state (
+  world_id INTEGER PRIMARY KEY REFERENCES worlds(id) ON DELETE CASCADE,
+  gdp_usd NUMERIC,
+  gdp_growth NUMERIC,
+  inflation NUMERIC,
+  fx_egp_usd NUMERIC,
+  unemployment NUMERIC,
+  reserves_usd NUMERIC,
+  debt_usd NUMERIC,
+  budget_revenue NUMERIC,
+  budget_expense NUMERIC,
+  population BIGINT,
+  tourism_revenue NUMERIC,
+  stability NUMERIC,
+  public_satisfaction NUMERIC,
+  updated_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS governorates (
+  id TEXT PRIMARY KEY,
+  name_ar TEXT NOT NULL,
+  name_en TEXT,
+  region_ar TEXT,
+  capital_ar TEXT,
+  area_km2 NUMERIC,
+  population BIGINT,
+  budget_egp NUMERIC,
+  hospitals INTEGER,
+  schools INTEGER,
+  satisfaction NUMERIC,
+  data_source TEXT
+);
+
+CREATE TABLE IF NOT EXISTS governorate_state (
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  governorate_id TEXT NOT NULL REFERENCES governorates(id) ON DELETE CASCADE,
+  governor_name TEXT,
+  satisfaction NUMERIC,
+  projects_active INTEGER DEFAULT 0,
+  projects_delayed INTEGER DEFAULT 0,
+  updated_at TIMESTAMPTZ,
+  PRIMARY KEY (world_id, governorate_id)
+);
+
+CREATE TABLE IF NOT EXISTS events (
+  id BIGSERIAL PRIMARY KEY,
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  window_index BIGINT,
+  occurred_at TIMESTAMPTZ NOT NULL,
+  category TEXT NOT NULL,
+  severity TEXT NOT NULL,
+  title_ar TEXT NOT NULL,
+  body_ar TEXT,
+  place_ar TEXT,
+  country_id TEXT,
+  governorate_id TEXT,
+  status TEXT NOT NULL DEFAULT 'open',
+  actions JSONB DEFAULT '[]'::jsonb,
+  meta JSONB DEFAULT '{}'::jsonb,
+  source_kind TEXT NOT NULL DEFAULT 'simulation',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS events_world_time ON events (world_id, occurred_at DESC);
+CREATE INDEX IF NOT EXISTS events_category ON events (world_id, category, occurred_at DESC);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id BIGSERIAL PRIMARY KEY,
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  event_id BIGINT REFERENCES events(id) ON DELETE CASCADE,
+  level TEXT NOT NULL,
+  title_ar TEXT NOT NULL,
+  body_ar TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  delivered_telegram_at TIMESTAMPTZ,
+  read_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS notifications_world ON notifications (world_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS decisions (
+  id BIGSERIAL PRIMARY KEY,
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  title_ar TEXT NOT NULL,
+  description_ar TEXT,
+  body_ar TEXT,
+  cost_egp NUMERIC,
+  duration_days INTEGER,
+  status TEXT NOT NULL DEFAULT 'draft',
+  effects JSONB DEFAULT '{}'::jsonb,
+  started_at TIMESTAMPTZ,
+  due_at TIMESTAMPTZ,
+  completed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS world_log (
+  id BIGSERIAL PRIMARY KEY,
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  window_index BIGINT,
+  at TIMESTAMPTZ NOT NULL,
+  kind TEXT NOT NULL,
+  text_ar TEXT NOT NULL,
+  meta JSONB DEFAULT '{}'::jsonb
+);
+CREATE INDEX IF NOT EXISTS world_log_time ON world_log (world_id, at DESC);

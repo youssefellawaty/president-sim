@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#070d1a" />
+<title>PRESIDENT — محاكاة عالم الرئيس</title>
+<link rel="stylesheet" href="/vendor/maplibre-gl.css" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="seal">ج.م.ع</div>
+      <div class="brand-text">
+        <div class="republic">جمهورية مصر العربية</div>
+        <div class="office">مكتب رئيس الجمهورية</div>
+      </div>
+    </div>
+    <div class="clockbox">
+      <div id="clock" class="clock">--:--:--</div>
+      <div id="date" class="dateline">—</div>
+    </div>
+    <div class="statuspill" id="worldStatus"><span class="dot"></span><span id="worldStatusText">جارٍ التحميل</span></div>
+  </header>
+
+  <div class="economy-strip" id="econStrip"></div>
+
+  <main class="mapwrap">
+    <div id="map"></div>
+    <div class="map-tools">
+      <button class="tool" id="btnEgypt" title="الانتقال إلى مصر">مصر</button>
+      <button class="tool" id="btnWorld" title="العالم">العالم</button>
+      <button class="tool" id="btnGov" title="المحافظات">المحافظات</button>
+    </div>
+    <div class="legend" id="legend">
+      <span><i class="sw" style="background:#3f8f5f"></i>تحالف</span>
+      <span><i class="sw" style="background:#c9a227"></i>تعاون</span>
+      <span><i class="sw" style="background:#b8563f"></i>توتر</span>
+    </div>
+  </main>
+
+  <section class="sheet" id="sheet">
+    <div class="sheet-handle" id="sheetHandle"><span></span></div>
+    <nav class="sheet-tabs">
+      <button class="tab active" data-tab="country">الدولة</button>
+      <button class="tab" data-tab="egypt">مصر</button>
+      <button class="tab" data-tab="events">الأحداث</button>
+      <button class="tab" data-tab="assistant">المساعد</button>
+    </nav>
+    <div class="sheet-body" id="sheetBody"></div>
+  </section>
+</div>
+
+<div class="modal-backdrop" id="absenceModal" hidden>
+  <div class="modal">
+    <h2>تقرير فترة الغياب</h2>
+    <div id="absenceBody" class="absence-body">—</div>
+    <button class="btn gold" id="absenceClose">إغلاق</button>
+  </div>
+</div>
+
+<script src="/vendor/maplibre-gl.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
