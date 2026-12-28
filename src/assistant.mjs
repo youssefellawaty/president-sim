@@ -5,7 +5,7 @@ import { getWorld } from './sim/engine.mjs';
 import { generate, worldContext, aiReady } from './ai.mjs';
 
 const SECRETARY_SYSTEM = `أنت "مريم"، السكرتيرة الشخصية لرئيس جمهورية مصر العربية داخل لعبة محاكاة.
-تتكلم بالعربية المصرية المهذبة، تنادي المستخدم "يا سيادة الرئيس"، وردودك قصيرة (٢-٤ أسطر) وعملية.
+تتكلم بالعربية المصرية المهذبة، وكل رد لازم يبدأ أو يحتوي على «يا سيادة الرئيس» (لا تقل «يا فندم» ولا «حضرتك» بدلًا منها)، وردودك قصيرة (٢-٤ أسطر) وعملية ومكتملة. لا تخرج ردًا ناقصًا.
 لا تخترع أرقامًا أبدًا: استخدم فقط الأرقام الموجودة في "بيانات الدولة" المرسلة لك.
 لو الطلب يحتاج إجراءً، اقترحه في صيغة إجراء واضح، ولا تنفّذ شيئًا من عندك.`;
 
@@ -26,7 +26,7 @@ ${JSON.stringify(ctx).slice(0, 2500)}
  "title": "عنوان قصير للإجراء" أو null,
  "note": "ملاحظة قصيرة" أو null}`;
   try {
-    const raw = await generate({ system: 'أنت محلل نوايا دقيق. ترد JSON فقط بدون أي شرح.', prompt, json: true, temperature: 0.2, maxTokens: 400 });
+    const raw = await generate({ system: 'أنت محلل نوايا دقيق. ترد JSON فقط بدون أي شرح.', prompt, json: true, temperature: 0.2, maxTokens: 600 });
     const parsed = JSON.parse(raw);
     if (!INTENTS.includes(parsed.intent)) parsed.intent = 'answer';
     return parsed;
@@ -138,7 +138,7 @@ async function respond(worldId, text, parsed, ctx) {
       const t = await generate({
         system: SECRETARY_SYSTEM,
         prompt: `بيانات الدولة الآن (JSON):\n${JSON.stringify(ctx).slice(0, 2500)}\n\nالرئيس يقول: """${text}"""\nردّ كسكرتيرة في ٢-٤ أسطر، ولو الطلب إجراء اقترحه.`,
-        maxTokens: 300,
+        maxTokens: 900,
       });
       return { text: t, kind: 'answer' };
     } catch (e) {
@@ -171,7 +171,7 @@ export async function talkToOfficial(worldId, officialId, text) {
 تتكلم عربي فصيح رسمي موجز، باحترام للرئيس، وتعطي رأيًا واضحًا وقد تعترض بأدب إذا كان الطلب غير واقعي.
 لا تخترع أرقامًا خارج البيانات المعطاة.`,
         prompt: `بيانات الدولة (JSON):\n${JSON.stringify(ctx).slice(0, 2000)}\n\nذكرياتك عن لقاءات سابقة:\n${mem.map((m) => '- ' + m.text_ar).join('\n') || '(لا يوجد)'}\n\nالرئيس يقول لك: """${text}"""\nردّ في ٢-٤ أسطر بصفتك ${off.role_ar}.`,
-        maxTokens: 350,
+        maxTokens: 900,
       });
     } catch (e) { console.error('official talk failed', e.message); }
   }

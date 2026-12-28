@@ -14,24 +14,31 @@ export const aiReady = async () => Boolean(await apiKey());
 
 const MODEL = process.env.GEMINI_MODEL || 'gemini-flash-latest';
 
-export async function generate({ system, prompt, json = false, maxTokens = 900, temperature = 0.8 }) {
+async function callModel(key, body) {
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${key}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return { r, j: await r.json() };
+}
+
+export async function generate({ system, prompt, json = false, maxTokens = 1200, temperature = 0.8, think = false }) {
   const key = await apiKey();
   if (!key) throw new Error('no_ai_key');
-  const body = {
+  const makeBody = (withThinking) => ({
     systemInstruction: system ? { parts: [{ text: system }] } : undefined,
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
     generationConfig: {
       temperature,
       maxOutputTokens: maxTokens,
       ...(json ? { responseMimeType: 'application/json' } : {}),
+      // Thinking tokens count against the output budget; keep them off for short replies.
+      ...(withThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
     },
-  };
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${key}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
   });
-  const j = await r.json();
+  let { r, j } = await callModel(key, makeBody(!think));
+  if (!r.ok && r.status === 400) ({ r, j } = await callModel(key, makeBody(false)));
   if (!r.ok) throw new Error(`gemini ${r.status}: ${JSON.stringify(j.error?.message || j).slice(0, 200)}`);
   const text = (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('').trim();
   if (!text) throw new Error('gemini empty response');
