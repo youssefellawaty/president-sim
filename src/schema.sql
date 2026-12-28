@@ -450,3 +450,24 @@ CREATE TABLE IF NOT EXISTS media_posts (
   created_at TIMESTAMPTZ DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS media_posts_world ON media_posts (world_id, created_at DESC);
+
+-- Phase G: economy sectors + national security
+CREATE TABLE IF NOT EXISTS sectors (
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  sector TEXT NOT NULL,
+  name_ar TEXT NOT NULL,
+  share_pct NUMERIC,
+  growth_pct NUMERIC,
+  source_kind TEXT DEFAULT 'simulation',
+  updated_at TIMESTAMPTZ,
+  PRIMARY KEY (world_id, sector)
+);
+
+CREATE TABLE IF NOT EXISTS security_state (
+  world_id INTEGER PRIMARY KEY REFERENCES worlds(id) ON DELETE CASCADE,
+  threat_level NUMERIC DEFAULT 35,
+  army_readiness NUMERIC DEFAULT 72,
+  border_incidents INTEGER DEFAULT 0,
+  last_incident_at TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ
+);

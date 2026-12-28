@@ -14,6 +14,7 @@ import * as voice from './src/voice.mjs';
 import { applyDueDecisions, executeDecision, assignDecision, listDecisions } from './src/decisions.mjs';
 import { generateComplaints, generateMedia, resolveComplaint, mediaOverview } from './src/media.mjs';
 import { diplomaticAct, countryDiplomacy } from './src/diplomacy.mjs';
+import { seedSectors, driftEconomy, economyOverview, securityOverview } from './src/economy.mjs';
 
 const app = express();
 // Schema is idempotent (CREATE TABLE IF NOT EXISTS); run it once per process so new tables exist.
@@ -229,6 +230,8 @@ app.get('/api/tick', wrap(async (req, res) => {
   const advanced = await advance(w.id);
   let decisions = null;
   try { decisions = await applyDueDecisions(w.id); } catch (e) { console.error('decisions failed', e.message); }
+  let economy = null;
+  try { await seedSectors(w.id); economy = await driftEconomy(w.id); } catch (e) { console.error('economy failed', e.message); }
   let media = null;
   try { media = { complaints: await generateComplaints(w.id), posts: await generateMedia(w.id) }; } catch (e) { console.error('media failed', e.message); }
   let initiatives = null;
@@ -242,7 +245,7 @@ app.get('/api/tick', wrap(async (req, res) => {
   if (await mariam.isConfigured()) {
     telegram = { ...(await mariam.dispatchNotifications(w.id, 8)), digest: await mariam.maybeDailyDigest(w.id) };
   }
-  res.json({ ok: true, advanced: advanced.steps, events: advanced.events, telegram, backup, initiatives, decisions, media });
+  res.json({ ok: true, advanced: advanced.steps, events: advanced.events, telegram, backup, initiatives, decisions, media, economy });
 }));
 
 app.get('/api/cron/tick', wrap(async (req, res) => {
@@ -259,6 +262,8 @@ app.post('/api/advance', wrap(async (req, res) => {
   const r = await advance(w.id);
   let decisions = null;
   try { decisions = await applyDueDecisions(w.id); } catch (e) { console.error('decisions failed', e.message); }
+  let economy = null;
+  try { await seedSectors(w.id); economy = await driftEconomy(w.id); } catch (e) { console.error('economy failed', e.message); }
   let media = null;
   try { media = { complaints: await generateComplaints(w.id), posts: await generateMedia(w.id) }; } catch (e) { console.error('media failed', e.message); }
   let initiatives = null;
@@ -608,6 +613,18 @@ app.post('/api/diplomacy/:countryId/act', wrap(async (req, res) => {
   } catch (e) {
     res.status(400).json({ error: String(e.message || e) });
   }
+}));
+
+app.get('/api/economy', wrap(async (req, res) => {
+  const w = await getWorld();
+  await seedSectors(w.id);
+  res.json(await economyOverview(w.id));
+}));
+
+app.get('/api/security', wrap(async (req, res) => {
+  const w = await getWorld();
+  await seedSectors(w.id);
+  res.json(await securityOverview(w.id));
 }));
 
 app.get('/api/media', wrap(async (req, res) => {
