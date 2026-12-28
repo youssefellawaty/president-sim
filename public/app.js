@@ -594,6 +594,14 @@ async function renderAssistant() {
       ? (tg.linked ? `✅ مريم مربوطة بتليجرام (${tg.linked.first_name || tg.linked.chat_id}) · في انتظار الإرسال: ${tg.pending_notifications}` : 'مريم جاهزة على تليجرام — اضغط «ربط تليجرام» وابعت الكود للبوت.')
       : 'بوت تليجرام محتاج إعداد على السيرفر.';
   } catch (e) { /* ignore */ }
+  try {
+    const vs = await api('/api/voice/status');
+    const line = document.createElement('div');
+    line.className = 'note';
+    line.style.marginTop = '6px';
+    line.textContent = (vs.engine === 'live' ? '🔊 مكالمات مريم: صوت Gemini Live مباشر. ' : '🔊 مكالمات مريم: صوت المتصفح. ') + vs.note_ar;
+    $('#tgBox').insertAdjacentElement('afterend', line);
+  } catch (e) { /* ignore */ }
   $('#btnLinkTg').addEventListener('click', async () => {
     try {
       const r = await api('/api/telegram/link-code', { method: 'POST' });
@@ -912,6 +920,17 @@ async function answerCall(dir) {
     const r = await api('/api/voice/call', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'start', engine: voice.engine, direction: voice.dir }) });
     voice.callId = r.call_id;
   } catch (_) {}
+  if (voice.engine === 'live') {
+    setCallStatus('بفتح خط مباشر مع مريم…', 'calling');
+    try {
+      await liveStart();
+      return;
+    } catch (e) {
+      console.warn('live start failed', e);
+      voice.engine = 'web';
+      setCallStatus('الخط المباشر مش متاح — صوت المتصفح', 'warn');
+    }
+  }
   const hello = voice.dir === 'out'
     ? 'أيوه يا سيادة الرئيس، مريم معاك. تحت أمرك.'
     : 'مساء الخير يا سيادة الرئيس، مريم. فيه حاجة محتاجة قرارك بسرعة، تحب أقولها دلوقتي؟';
@@ -992,6 +1011,7 @@ async function endCall(declined) {
   clearInterval(voice.timer);
   try { speechSynthesis.cancel(); } catch (_) {}
   stopListening();
+  try { liveTeardown(); } catch (_) {}
   const el = document.getElementById('callOverlay');
   if (el) el.classList.add('hidden');
   voice.open = false;
@@ -1015,3 +1035,126 @@ document.addEventListener('click', (ev) => {
 
 setTimeout(() => { try { pickArabicVoice(); } catch (_) {} incomingCallCheck(); }, 2500);
 setInterval(() => { incomingCallCheck(); }, 90000);
+
+/* ═══ محرك Gemini Live (الصوت الأساسي) — Web Speech بديل تلقائي ═══ */
+const live = { session: null, inCtx: null, outCtx: null, stream: null, proc: null, nextT: 0, sources: [] };
+
+function livePlayPcm(b64, rate = 24000) {
+  if (!live.outCtx) return;
+  try {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const i16 = new Int16Array(bytes.buffer);
+    const f32 = new Float32Array(i16.length);
+    for (let i = 0; i < i16.length; i++) f32[i] = i16[i] / 32768;
+    const buf = live.outCtx.createBuffer(1, f32.length, rate);
+    buf.copyToChannel(f32, 0);
+    const src = live.outCtx.createBufferSource();
+    src.buffer = buf;
+    src.connect(live.outCtx.destination);
+    const t = Math.max(live.outCtx.currentTime + 0.06, live.nextT || 0);
+    src.start(t);
+    live.nextT = t + buf.duration;
+    voice.speaking = true;
+    live.sources.push(src);
+    src.onended = () => { live.sources = live.sources.filter((s) => s !== src); if (!live.sources.length) voice.speaking = false; };
+  } catch (_) {}
+}
+
+function liveStopAudio() {
+  for (const s of live.sources) { try { s.stop(); } catch (_) {} }
+  live.sources = [];
+  live.nextT = 0;
+  voice.speaking = false;
+}
+
+function liveOnMessage(m) {
+  const sc = m && m.serverContent;
+  if (!sc) return;
+  if (sc.interrupted) liveStopAudio();
+  const liveBox = document.getElementById('callLive');
+  if (sc.inputTranscription && sc.inputTranscription.text) {
+    setCallStatus('مريم بتسمعك…', 'listening');
+    if (liveBox) liveBox.textContent = 'أنت: ' + sc.inputTranscription.text;
+  }
+  if (sc.outputTranscription && sc.outputTranscription.text) {
+    setCallStatus('مريم بتتكلم…', 'speaking');
+    if (liveBox) liveBox.textContent = 'مريم: ' + sc.outputTranscription.text;
+  }
+  const parts = sc.modelTurn && sc.modelTurn.parts;
+  if (parts) for (const p of parts) if (p.inlineData && p.inlineData.data) livePlayPcm(p.inlineData.data);
+  if (sc.turnComplete) setCallStatus('مريم بتسمعك…', 'listening');
+}
+
+async function liveStart() {
+  const cfg = await api('/api/voice/token', { method: 'POST' });
+  const mod = await import('https://esm.sh/@google/genai');
+  const { GoogleGenAI, Modality } = mod;
+  const ai = new GoogleGenAI({ apiVersion: 'v1beta', apiKey: cfg.token });
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  live.outCtx = new Ctx({ sampleRate: 24000 });
+  live.session = await ai.live.connect({
+    model: cfg.model,
+    config: {
+      responseModalities: [Modality.AUDIO],
+      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: cfg.voice } } },
+      systemInstruction: { parts: [{ text: cfg.instruction }] },
+      inputAudioTranscription: {},
+      outputAudioTranscription: {},
+    },
+    callbacks: {
+      onopen: () => setCallStatus('متصلة بمريم…', 'listening'),
+      onmessage: liveOnMessage,
+      onerror: (e) => console.warn('live error', e),
+      onclose: () => {
+        if (voice.open && voice.engine === 'live') {
+          setCallStatus('الصوت المباشر قفل — بتحول لصوت المتصفح', 'warn');
+          liveTeardown();
+          voice.engine = 'web';
+          speakMary('معلش يا سيادة الرئيس، الخط قفل لحظة. كمّل معايا من المتصفح.', () => { if (voice.open && !voice.muted) startListening(); });
+        }
+      },
+    },
+  });
+  await liveMicStart();
+  try {
+    live.session.sendClientContent({ turns: [{ role: 'user', parts: [{ text: 'ابدئي المكالمة بتحية قصيرة للرئيس.' }] }], turnComplete: true });
+  } catch (_) {}
+}
+
+async function liveMicStart() {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  live.stream = stream;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  live.inCtx = new Ctx({ sampleRate: 16000 });
+  const src = live.inCtx.createMediaStreamSource(stream);
+  const proc = live.inCtx.createScriptProcessor(4096, 1, 1);
+  const silent = live.inCtx.createGain();
+  silent.gain.value = 0;
+  src.connect(proc);
+  proc.connect(silent);
+  silent.connect(live.inCtx.destination);
+  proc.onaudioprocess = (e) => {
+    if (voice.muted || !live.session) return;
+    const f = e.inputBuffer.getChannelData(0);
+    const i16 = new Int16Array(f.length);
+    for (let i = 0; i < f.length; i++) { const s = Math.max(-1, Math.min(1, f[i])); i16[i] = s < 0 ? s * 0x8000 : s * 0x7fff; }
+    const bytes = new Uint8Array(i16.buffer);
+    let bin = '';
+    const CH = 0x8000;
+    for (let i = 0; i < bytes.length; i += CH) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+    try { live.session.sendRealtimeInput({ audio: { data: btoa(bin), mimeType: 'audio/pcm;rate=16000' } }); } catch (_) {}
+  };
+  live.proc = proc;
+}
+
+function liveTeardown() {
+  try { live.proc && live.proc.disconnect(); } catch (_) {}
+  try { live.stream && live.stream.getTracks().forEach((t) => t.stop()); } catch (_) {}
+  try { live.session && live.session.close(); } catch (_) {}
+  try { live.inCtx && live.inCtx.close(); } catch (_) {}
+  try { live.outCtx && live.outCtx.close(); } catch (_) {}
+  live.session = null; live.proc = null; live.stream = null; live.inCtx = null; live.outCtx = null;
+  liveStopAudio();
+}

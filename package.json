@@ -8,10 +8,11 @@
     "data": "node scripts/fetch-data.mjs"
   },
   "dependencies": {
-    "express": "^4.21.2",
-    "pg": "^8.13.1",
     "@electric-sql/pglite": "^0.2.17",
-    "topojson-client": "^3.1.0",
-    "maplibre-gl": "^4.7.1"
+    "@google/genai": "^3.12.0",
+    "express": "^4.21.2",
+    "maplibre-gl": "^4.7.1",
+    "pg": "^8.13.1",
+    "topojson-client": "^3.1.0"
   }
 }

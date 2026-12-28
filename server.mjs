@@ -602,6 +602,27 @@ app.get('/api/voice/incoming', wrap(async (req, res) => {
   res.json(await voice.incomingCall(w.id));
 }));
 
+// توكن مؤقت لمكالمة Live: المتصفح بيكلم جوجل مباشرة، والمفتاح الحقيقي بيفضل على السيرفر.
+app.post('/api/voice/token', wrap(async (req, res) => {
+  const w = await getWorld();
+  const d = await db();
+  const row = (await d.query("SELECT value FROM app_settings WHERE key='gemini_api_key'")).rows[0];
+  if (!row) return res.status(400).json({ error: 'ai_not_configured' });
+  const st = await voice.voiceStatus(w.id);
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/auth_tokens?key=${row.value}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ uses: 1, expireTime: new Date(Date.now() + 30 * 60000).toISOString(), newSessionExpireTime: new Date(Date.now() + 2 * 60000).toISOString() }),
+  });
+  const j = await r.json();
+  if (!r.ok || !j.name) return res.status(502).json({ error: 'token_failed', detail: j });
+  res.json({
+    token: j.name,
+    model: voice.LIVE_MODEL,
+    voice: st.voice_name,
+    instruction: await voice.voiceInstruction(w.id),
+  });
+}));
+
 app.post('/api/voice/turn', wrap(async (req, res) => {
   const w = await getWorld();
   const text = String((req.body || {}).text || '').trim();
