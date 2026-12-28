@@ -14,13 +14,25 @@ export const aiReady = async () => Boolean(await apiKey());
 
 const MODEL = process.env.GEMINI_MODEL || 'gemini-flash-latest';
 
+const AI_TIMEOUT_MS = Number(process.env.AI_TIMEOUT_MS || 7000);
+
 async function callModel(key, body) {
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${key}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  return { r, j: await r.json() };
+  // مريم لازم ترد بسرعة؛ لو الموديل اتأخر بنرجع لقواعد اللعبة على طول.
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), AI_TIMEOUT_MS);
+  try {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${key}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: ctrl.signal,
+    });
+    return { r, j: await r.json() };
+  } catch (e) {
+    throw new Error(e.name === 'AbortError' ? 'gemini timeout' : String(e.message || e));
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function generate({ system, prompt, json = false, maxTokens = 1200, temperature = 0.8, think = false }) {
