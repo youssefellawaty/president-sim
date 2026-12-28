@@ -147,7 +147,7 @@ app.post('/api/advance', wrap(async (req, res) => {
   const w = await getWorld();
   const r = await advance(w.id);
   let telegram = null;
-  if (mariam.isConfigured()) {
+  if (await mariam.isConfigured()) {
     try { telegram = await mariam.dispatchNotifications(w.id); } catch (e) { telegram = { error: e.message }; }
   }
   res.json({ ok: true, ...r, telegram });

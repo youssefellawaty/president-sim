@@ -4,13 +4,24 @@ import { db } from './db.mjs';
 import { getWorld, advance } from './sim/engine.mjs';
 
 const API = (token, method) => `https://api.telegram.org/bot${token}/${method}`;
-const token = () => process.env.TELEGRAM_BOT_TOKEN || '';
-export const isConfigured = () => Boolean(token());
+let cachedToken = null;
+// The bot token lives in the server env when present, otherwise in the private settings table
+// (never in the client, never in the repo, never in a chat message).
+async function botToken() {
+  if (process.env.TELEGRAM_BOT_TOKEN) return process.env.TELEGRAM_BOT_TOKEN;
+  if (cachedToken !== null) return cachedToken;
+  const d = await db();
+  const row = (await d.query("SELECT value FROM app_settings WHERE key='telegram_bot_token'")).rows[0];
+  cachedToken = (row && row.value) || '';
+  return cachedToken;
+}
+export const isConfigured = async () => Boolean(await botToken());
 const BASE_URL = process.env.PUBLIC_BASE_URL || 'https://president-world.vercel.app';
 
 export async function tg(method, payload) {
-  if (!isConfigured()) throw new Error('TELEGRAM_BOT_TOKEN is not set');
-  const r = await fetch(API(token(), method), {
+  const token = await botToken();
+  if (!token) throw new Error('TELEGRAM_BOT_TOKEN is not set');
+  const r = await fetch(API(token, method), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -74,7 +85,7 @@ const escapeHtml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '
 
 // Delivers queued notifications to the linked chat, oldest first. Idempotent: marks delivered.
 export async function dispatchNotifications(worldId, limit = 5) {
-  if (!isConfigured()) return { sent: 0, reason: 'not_configured' };
+  if (!(await isConfigured())) return { sent: 0, reason: 'not_configured' };
   const d = await db();
   const chat = await linkedChat(worldId);
   if (!chat) return { sent: 0, reason: 'not_linked' };
@@ -110,7 +121,7 @@ export async function dispatchNotifications(worldId, limit = 5) {
 
 // Morning digest at 08:00 Cairo time, once per day.
 export async function maybeDailyDigest(worldId) {
-  if (!isConfigured()) return { sent: 0 };
+  if (!(await isConfigured())) return { sent: 0 };
   const d = await db();
   const chat = await linkedChat(worldId);
   if (!chat) return { sent: 0, reason: 'not_linked' };
@@ -257,5 +268,5 @@ export async function telegramStatus(worldId) {
   const chat = await linkedChat(worldId);
   const pending = (await d.query('SELECT count(*)::int n FROM notifications WHERE world_id=$1 AND delivered_telegram_at IS NULL', [worldId])).rows[0].n;
   const log = (await d.query('SELECT direction, text, created_at FROM telegram_log WHERE world_id=$1 ORDER BY created_at DESC LIMIT 8', [worldId])).rows;
-  return { configured: isConfigured(), linked: chat ? { chat_id: chat.chat_id, username: chat.username, first_name: chat.first_name, linked_at: chat.linked_at } : null, pending_notifications: pending, recent: log };
+  return { configured: await isConfigured(), linked: chat ? { chat_id: chat.chat_id, username: chat.username, first_name: chat.first_name, linked_at: chat.linked_at } : null, pending_notifications: pending, recent: log };
 }

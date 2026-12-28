@@ -273,3 +273,9 @@ CREATE TABLE IF NOT EXISTS telegram_state (
   last_digest_on DATE,
   last_poll_at TIMESTAMPTZ
 );
+
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT,
+  updated_at TIMESTAMPTZ DEFAULT now()
+);
