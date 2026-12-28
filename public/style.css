@@ -198,3 +198,7 @@ body{overflow:hidden}
 /* صورة مريم جوه الفقاعة كعنصر مستقل بدل سطر واحد — بيمنع أي قص للحرف الأول */
 .chat .msg.her .bubble{display:flex;gap:6px;align-items:flex-start}
 .chat .msg.her .bubble::before{flex:0 0 18px;margin:1px 0 0;display:block;vertical-align:baseline}
+
+/* الحل النهائي: صورة مريم في هيدر المحادثة فقط — الفقاعة نص صافي من غير أي عنصر جواها */
+.chat .msg.her .bubble{display:block}
+.chat .msg.her .bubble::before{content:none;display:none}
