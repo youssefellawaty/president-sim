@@ -653,6 +653,14 @@ $('#absenceClose').addEventListener('click', () => { $('#absenceModal').hidden =
 $('#sheetHandle').addEventListener('click', () => $('#sheet').classList.toggle('expanded'));
 
 (async function boot() {
+  // One-time unlock link: /?k=… sets the access cookie, then the URL is cleaned.
+  const token = new URLSearchParams(location.search).get('k');
+  if (token) {
+    try {
+      const r = await fetch('/api/gate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: token }) });
+      if (r.ok) history.replaceState(null, '', location.pathname);
+    } catch (_) { /* offline */ }
+  }
   tickClock();
   try {
     await initMap();
