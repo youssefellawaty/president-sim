@@ -317,3 +317,36 @@ CREATE TABLE IF NOT EXISTS meetings (
   created_at TIMESTAMPTZ DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS meetings_time ON meetings (world_id, starts_at);
+
+-- ===== Phase 6: diplomacy and world economy =====
+CREATE TABLE IF NOT EXISTS agreements (
+  id BIGSERIAL PRIMARY KEY,
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  country_id TEXT NOT NULL REFERENCES countries(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  title_ar TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'proposed',
+  terms JSONB DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ DEFAULT now(),
+  decided_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS agreements_world ON agreements (world_id, status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS diplomatic_actions (
+  id BIGSERIAL PRIMARY KEY,
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  country_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  note_ar TEXT,
+  result_ar TEXT,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS world_markets (
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  commodity TEXT NOT NULL,
+  price_usd NUMERIC,
+  change_pct NUMERIC DEFAULT 0,
+  updated_at TIMESTAMPTZ,
+  PRIMARY KEY (world_id, commodity)
+);

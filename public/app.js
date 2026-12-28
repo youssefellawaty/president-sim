@@ -202,6 +202,13 @@ function selectCountry(id) {
   }
 }
 
+const AGREEMENT_KINDS = [
+  { id: 'trade', label_ar: 'اتفاقية تجارية' },
+  { id: 'energy', label_ar: 'اتفاقية طاقة' },
+  { id: 'security', label_ar: 'تفاهم أمني' },
+  { id: 'culture', label_ar: 'بروتوكول ثقافي' },
+];
+
 const flagEmoji = (iso2) => (iso2 && iso2.length === 2 ? iso2.toUpperCase().replace(/./g, (ch) => String.fromCodePoint(127397 + ch.charCodeAt(0))) : '🏳');
 
 function renderBriefing(world) {
@@ -216,6 +223,7 @@ function renderBriefing(world) {
       <div class="k">رضا الشارع</div><div class="v ar">${num(e.public_satisfaction, 0)}%</div>
       <div class="k">إشعارات تحتاج انتباهك</div><div class="v ar">${num(unread)}</div>
     </div>
+    <div id="dipBlock"></div>
     <div class="h" style="margin-top:12px">آخر التطورات</div>
     ${top.length ? top.map((x) => `<div class="ev" data-open="${x.id}"><div class="t">${x.title_ar}</div><div class="m"><span class="badge ${x.severity}">${sevLabel(x.severity)}</span><span>${fmtTime(x.occurred_at)}</span></div></div>`).join('') : '<div class="skel">لا أحداث بعد.</div>'}`;
 }
@@ -249,12 +257,30 @@ function renderCountry() {
     </div>
     <div class="kv">${rows.map(([k, v]) => `<div class="k">${k}</div><div class="v ar">${v}</div>`).join('')}</div>
     <div class="note">الأرقام الاقتصادية والسكانية من World Bank (${c.gdp_year || '—'}) كخط أساس حقيقي. القيادة والشخصيات أسماء افتراضية داخل المحاكاة، وليست أشخاصًا حقيقيين.</div>
-    <div style="display:flex;gap:6px;margin-top:10px">
+    <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">
       <button class="btn" id="btnEventsCountry">أحداث هذه الدولة</button>
       ${c.is_egypt ? '<button class="btn gold" id="btnGoEgypt">إدارة مصر</button>' : ''}
-    </div>`;
+    </div>
+    ${c.is_egypt ? '' : `<div class="h" style="margin-top:12px">الدبلوماسية <small>${c.relation_label || ''} · توتر ${num(rel, 0)}</small></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      ${AGREEMENT_KINDS.map((k) => `<button class="btn" data-agree="${k.id}">${k.label_ar}</button>`).join('')}
+    </div>
+    <div id="agreeResult" class="note">اختر نوع الاتفاقية لتعرضها على ${c.name_ar}.</div>`}`;
   $('#btnEventsCountry')?.addEventListener('click', () => setTab('events'));
   $('#btnGoEgypt')?.addEventListener('click', () => setTab('egypt'));
+  document.querySelectorAll('[data-agree]').forEach((b) => b.addEventListener('click', async () => {
+    b.disabled = true;
+    const box = $('#agreeResult');
+    box.textContent = 'جارٍ العرض على الدولة…';
+    try {
+      const r = await api(`/api/diplomacy/${c.id}/propose`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: b.dataset.agree }) });
+      box.innerHTML = `<b>${r.result}</b>`;
+      state.countries = (await api('/api/countries')).countries;
+      state.byId = new Map(state.countries.map((x) => [String(x.id), x]));
+      paintCountries();
+    } catch (e) { box.textContent = 'تعذر إرسال المقترح: ' + e.message; }
+    b.disabled = false;
+  }));
 }
 
 // small helper: mledoze data keeps iso3 only in this table; map back from our country list

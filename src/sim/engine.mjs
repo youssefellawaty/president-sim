@@ -143,6 +143,11 @@ export async function advance(worldId, nowMs = Date.now()) {
          updated_at = now()
        WHERE ms.world_id=$1`, [worldId, elapsedHours]);
 
+    if (steps > 0) {
+      const { driftMarkets } = await import('../diplomacy.mjs');
+      try { await driftMarkets(worldId, elapsedHours); } catch (e) { console.error('markets', e.message); }
+    }
+
     const newLastMs = startMs + toIndex * tickMs;
 
     // ---- single write-back ----

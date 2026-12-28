@@ -7,6 +7,7 @@ import * as mariam from './src/telegram.mjs';
 import { ACTIONS, actOnEvent } from './src/sim/event-actions.mjs';
 import * as assistant from './src/assistant.mjs';
 import { aiReady } from './src/ai.mjs';
+import * as diplomacy from './src/diplomacy.mjs';
 
 const app = express();
 // Schema is idempotent (CREATE TABLE IF NOT EXISTS); run it once per process so new tables exist.
@@ -305,6 +306,19 @@ app.post('/api/settings/ai-key', wrap(async (req, res) => {
     `INSERT INTO app_settings (key,value,updated_at) VALUES ('gemini_api_key',$1,now())
      ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()`, [key]);
   res.json({ ok: true, stored: true, length: key.length });
+}));
+
+
+// ===== الدبلوماسية والاقتصاد العالمي =====
+app.get('/api/diplomacy', wrap(async (req, res) => {
+  const w = await getWorld();
+  res.json(await diplomacy.listDiplomacy(w.id));
+}));
+
+app.post('/api/diplomacy/:countryId/propose', wrap(async (req, res) => {
+  const w = await getWorld();
+  const kind = String(req.body?.kind || 'trade');
+  res.json(await diplomacy.proposeAgreement(w.id, req.params.countryId, kind));
 }));
 
 app.get('/api/decisions', wrap(async (req, res) => {
