@@ -49,7 +49,9 @@ export function ruleIntent(text) {
   // «ري» appears inside «تقرير» — strip the word before matching ministry keywords.
   const probe = t.replace(/تقرير/g, ' ').replace(/تقارير/g, ' ');
   const ministry = ministryMap.find(([k]) => probe.includes(k))?.[1] || null;
-  if (/تقرير/.test(t)) return { intent: 'ask_report', ministry_id: ministry };
+  if (/تقرير|تقارير/.test(t)) return { intent: 'ask_report', ministry_id: ministry };
+  if (/جدول|أجندة|اجندة|مواعيدي|مواعيد النهارده|عندي إيه|عندي ايه/.test(t)) return { intent: 'ask_agenda' };
+  if (/آخر الأخبار|اخر الاخبار|التطورات|أخبار|اخبار|إيه الجديد|ايه الجديد/.test(t)) return { intent: 'ask_news' };
   if (/زيارة|أزور|ازور/.test(t)) return { intent: 'request_visit', ministry_id: ministry, note: t };
   if (/اجتماع|أقابل|اقابل|قابل|يجي|تعالي/.test(t)) return { intent: 'request_meeting', ministry_id: ministry, official_name: null, note: t };
   if (/بيان/.test(t)) return { intent: 'issue_statement', ministry_id: ministry, note: t };
@@ -78,6 +80,21 @@ export async function handleAssistantMessage(worldId, text, { channel = 'app' } 
 
 async function respond(worldId, text, parsed, ctx) {
   const d = await db();
+  if (parsed.intent === 'ask_agenda') {
+    const rows = await todaysAgenda(worldId);
+    if (!rows.length) return { text: 'يا سيادة الرئيس، جدول النهارده فاضي — مفيش اجتماعات معتمدة. تحب أجهزلك واحد؟', kind: 'agenda' };
+    const list = rows.slice(0, 4).map((m) => {
+      const t = new Date(m.starts_at).toLocaleTimeString('ar-EG', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hour12: true });
+      return `${t} — ${m.title_ar}`;
+    }).join('\n');
+    return { text: `يا سيادة الرئيس، جدول النهارده:\n${list}`, kind: 'agenda' };
+  }
+  if (parsed.intent === 'ask_news') {
+    const evs = (await d.query(
+      `SELECT title_ar, severity FROM events WHERE world_id=$1 ORDER BY occurred_at DESC LIMIT 3`, [worldId])).rows;
+    if (!evs.length) return { text: 'يا سيادة الرئيس، مفيش مستجدات جديدة دلوقتي.', kind: 'news' };
+    return { text: 'آخر المستجدات يا سيادة الرئيس:\n' + evs.map((e) => '• ' + e.title_ar).join('\n'), kind: 'news' };
+  }
   if (parsed.intent === 'ask_report') {
     if (parsed.ministry_id) {
       const m = await ministryReport(worldId, parsed.ministry_id);
