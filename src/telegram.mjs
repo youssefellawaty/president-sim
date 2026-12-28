@@ -126,7 +126,8 @@ export async function maybeDailyDigest(worldId) {
   const chat = await linkedChat(worldId);
   if (!chat) return { sent: 0, reason: 'not_linked' };
   const cairo = new Date(new Date().toLocaleString('en-US', { timeZone: 'Africa/Cairo' }));
-  if (cairo.getHours() < 8) return { sent: 0, reason: 'too_early' };
+  const hour = cairo.getHours();
+  if (hour < 8 || hour >= 11) return { sent: 0, reason: 'outside_morning_window' };
   const today = cairo.toISOString().slice(0, 10);
   const st = (await d.query('SELECT last_digest_on FROM telegram_state WHERE world_id=$1', [worldId])).rows[0];
   if (st && st.last_digest_on && String(st.last_digest_on).slice(0, 10) >= today) return { sent: 0, reason: 'already_sent' };
