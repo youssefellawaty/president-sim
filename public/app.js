@@ -514,6 +514,7 @@ async function renderAssistant() {
       <button class="btn" data-q="آخر الأحداث">آخر الأحداث</button>
       <button class="btn" data-q="عايز أقابل وزير الصحة بكرة">اجتماع مع وزير</button>
       <button class="btn" id="btnOfficials">الشخصيات</button>
+      <button class="btn gold" id="btnInstitution">المؤسسة الرئاسية</button>
       <button class="btn" id="btnLinkTg">ربط تليجرام</button>
     </div>
     <div id="tgBox" class="note" style="margin-top:8px">…</div>`;
@@ -566,6 +567,7 @@ async function renderAssistant() {
   $('#chatText').addEventListener('keydown', (e) => { if (e.key === 'Enter') { const v = e.target.value; e.target.value = ''; send(v); } });
   body.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => send(b.dataset.q)));
   $('#btnOfficials').addEventListener('click', renderOfficials);
+  $('#btnInstitution').addEventListener('click', renderInstitution);
 
   try {
     const tg = await api('/api/telegram/status');
@@ -580,6 +582,45 @@ async function renderAssistant() {
       $('#tgBox').innerHTML = `كود الربط: <b style="font-size:15px;letter-spacing:2px">${r.code}</b><br>${r.bot ? 'ابعت للبوت @' + r.bot + ':' : ''}<br><code>/start ${r.code}</code>`;
     } catch (e) { $('#tgBox').textContent = 'تعذر إنشاء الكود'; }
   });
+}
+
+async function renderInstitution() {
+  const body = $('#sheetBody');
+  body.innerHTML = '<div class="skel">جارٍ تحميل المؤسسة الرئاسية…</div>';
+  let d;
+  try { d = await api('/api/institution'); } catch (e) { body.innerHTML = '<div class="skel">تعذر التحميل.</div>'; return; }
+  const row = (o) => `<div class="govrow" data-off="${o.id}">
+      <div class="g"><span>${o.name}</span><small>${o.role_ar}${o.office_ar ? ' · ' + o.office_ar : ''}</small></div>
+      <div class="s">${o.memories ? o.memories + ' ذكرى' : ''}</div>
+    </div>`;
+  const pend = d.initiatives.filter((i) => i.status === 'pending');
+  body.innerHTML = `
+    <div class="h">المؤسسة الرئاسية <small>${(d.advisers.length + d.secretariat.length + (d.chief_of_staff ? 1 : 0))} شخص</small></div>
+    ${d.chief_of_staff ? `<div class="note" style="margin:6px 0">رئيس المكتب</div>${row(d.chief_of_staff)}` : ''}
+    <div class="note" style="margin:10px 0 6px">المستشارون</div>
+    ${d.advisers.map(row).join('')}
+    <div class="note" style="margin:10px 0 6px">السكرتارية</div>
+    ${d.secretariat.map(row).join('')}
+    <div class="h" style="margin-top:14px">مبادرات مريم <small>${pend.length} تنتظر قرارك</small></div>
+    ${pend.length ? pend.map((i) => `
+      <div class="card" style="margin:8px 0;padding:10px;border:1px solid var(--line);border-radius:12px;background:#0b1524">
+        <div style="font-weight:700;font-size:12.5px">${i.title_ar}</div>
+        <div style="font-size:11.5px;color:var(--muted);line-height:1.7;margin:4px 0 8px">${i.body_ar || ''}</div>
+        <div style="display:flex;gap:6px">
+          <button class="btn gold" data-init="${i.id}" data-act="accept">اعتمد</button>
+          <button class="btn" data-init="${i.id}" data-act="dismiss">تجاهل</button>
+        </div>
+      </div>`).join('') : '<div class="note">مفيش مبادرات معلقة دلوقتي — مريم بتراجع الموقف كل ٥ دقايق.</div>'}
+    <div class="h" style="margin-top:14px">الملفات <small>${d.documents.length}</small></div>
+    ${d.documents.length ? d.documents.map((f) => `<div class="govrow"><div class="g"><span>${f.title_ar}</span><small>${f.kind}</small></div></div>`).join('') : '<div class="note">لسه مفيش ملفات.</div>'}`;
+  body.querySelectorAll('[data-off]').forEach((el) => el.addEventListener('click', () => openOfficial(el.dataset.off)));
+  body.querySelectorAll('[data-init]').forEach((el) => el.addEventListener('click', async () => {
+    el.disabled = true;
+    try {
+      await api(`/api/initiatives/${el.dataset.init}/act`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: el.dataset.act }) });
+      renderInstitution();
+    } catch (e) { el.disabled = false; }
+  }));
 }
 
 async function renderOfficials() {

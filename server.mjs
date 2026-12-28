@@ -9,6 +9,7 @@ import { ACTIONS, actOnEvent } from './src/sim/event-actions.mjs';
 import * as assistant from './src/assistant.mjs';
 import { aiReady } from './src/ai.mjs';
 import * as diplomacy from './src/diplomacy.mjs';
+import { seedInstitution, generateInitiatives, decideInitiative } from './src/institution.mjs';
 
 const app = express();
 // Schema is idempotent (CREATE TABLE IF NOT EXISTS); run it once per process so new tables exist.
@@ -222,6 +223,8 @@ app.get('/api/tick', wrap(async (req, res) => {
   if (!row || req.query.key !== row.value) return res.status(401).json({ ok: false });
   const w = await getWorld();
   const advanced = await advance(w.id);
+  let initiatives = null;
+  try { initiatives = await generateInitiatives(w.id); } catch (e) { console.error('initiatives failed', e.message); }
   let backup = null;
   try {
     const last = (await d.query('SELECT created_at FROM backups ORDER BY created_at DESC LIMIT 1')).rows[0];
@@ -231,7 +234,7 @@ app.get('/api/tick', wrap(async (req, res) => {
   if (await mariam.isConfigured()) {
     telegram = { ...(await mariam.dispatchNotifications(w.id, 8)), digest: await mariam.maybeDailyDigest(w.id) };
   }
-  res.json({ ok: true, advanced: advanced.steps, events: advanced.events, telegram, backup });
+  res.json({ ok: true, advanced: advanced.steps, events: advanced.events, telegram, backup, initiatives });
 }));
 
 app.get('/api/cron/tick', wrap(async (req, res) => {
@@ -246,6 +249,8 @@ app.get('/api/cron/tick', wrap(async (req, res) => {
 app.post('/api/advance', wrap(async (req, res) => {
   const w = await getWorld();
   const r = await advance(w.id);
+  let initiatives = null;
+  try { initiatives = await generateInitiatives(w.id); } catch (e) { console.error('initiatives failed', e.message); }
   let backup = null;
   try {
     const last = (await d.query('SELECT created_at FROM backups ORDER BY created_at DESC LIMIT 1')).rows[0];
@@ -507,6 +512,46 @@ app.get('/api/admin/backups', wrap(async (req, res) => {
   const rows = (await d.query('SELECT id, created_at, kind, bytes, tables FROM backups ORDER BY created_at DESC LIMIT 10')).rows;
   const errs = (await d.query('SELECT id, created_at, path, message FROM error_log ORDER BY created_at DESC LIMIT 20')).rows;
   res.json({ backups: rows, errors: errs });
+}));
+
+// ── Phase B: presidential institution ──────────────────────────────────────
+app.get('/api/institution', wrap(async (req, res) => {
+  const w = await getWorld();
+  await seedInstitution(w.id);
+  const d = await db();
+  const staff = (await d.query(
+    `SELECT id, name, role_ar, office_ar, role_kind, jsonb_array_length(memory) AS memories
+     FROM officials WHERE world_id=$1 AND role_kind IN ('chief_of_staff','adviser','secretariat')
+     ORDER BY CASE role_kind WHEN 'chief_of_staff' THEN 0 WHEN 'adviser' THEN 1 ELSE 2 END, id`, [w.id])).rows;
+  await generateInitiatives(w.id);
+  const initiatives = (await d.query(
+    `SELECT id, title_ar, body_ar, kind, status, created_at FROM initiatives
+     WHERE world_id=$1 ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, created_at DESC LIMIT 12`, [w.id])).rows;
+  const documents = (await d.query(
+    `SELECT id, title_ar, body_ar, kind, created_at FROM documents WHERE world_id=$1 ORDER BY created_at DESC LIMIT 20`, [w.id])).rows;
+  res.json({
+    chief_of_staff: staff.find((x) => x.role_kind === 'chief_of_staff') || null,
+    advisers: staff.filter((x) => x.role_kind === 'adviser'),
+    secretariat: staff.filter((x) => x.role_kind === 'secretariat'),
+    initiatives, documents,
+  });
+}));
+
+app.post('/api/initiatives/:id/act', wrap(async (req, res) => {
+  const w = await getWorld();
+  const action = (req.body || {}).action;
+  if (!['accept', 'dismiss'].includes(action)) return res.status(400).json({ error: 'action must be accept|dismiss' });
+  const r = await decideInitiative(w.id, Number(req.params.id), action);
+  if (r.error) return res.status(404).json(r);
+  res.json(r);
+}));
+
+app.get('/api/documents', wrap(async (req, res) => {
+  const w = await getWorld();
+  const d = await db();
+  const rows = (await d.query(
+    'SELECT id, title_ar, body_ar, kind, created_at FROM documents WHERE world_id=$1 ORDER BY created_at DESC LIMIT 50', [w.id])).rows;
+  res.json({ documents: rows });
 }));
 
 const port = process.env.PORT || 3000;

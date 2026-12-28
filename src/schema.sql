@@ -373,3 +373,33 @@ CREATE TABLE IF NOT EXISTS error_log (
   stack TEXT
 );
 CREATE INDEX IF NOT EXISTS error_log_created ON error_log (created_at DESC);
+
+-- ===== Phase B: presidential institution =====
+ALTER TABLE officials ADD COLUMN IF NOT EXISTS role_kind TEXT DEFAULT 'minister';
+CREATE INDEX IF NOT EXISTS officials_kind ON officials (world_id, role_kind);
+
+CREATE TABLE IF NOT EXISTS initiatives (
+  id BIGSERIAL PRIMARY KEY,
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  title_ar TEXT NOT NULL,
+  body_ar TEXT,
+  kind TEXT,
+  source TEXT DEFAULT 'mariam',
+  status TEXT DEFAULT 'pending',
+  created_at TIMESTAMPTZ DEFAULT now(),
+  decided_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS initiatives_world ON initiatives (world_id, status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS documents (
+  id BIGSERIAL PRIMARY KEY,
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  title_ar TEXT NOT NULL,
+  body_ar TEXT,
+  kind TEXT DEFAULT 'report',
+  ref_type TEXT,
+  ref_id TEXT,
+  created_by TEXT DEFAULT 'mariam',
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS documents_world ON documents (world_id, created_at DESC);
