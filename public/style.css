@@ -194,3 +194,7 @@ body{overflow:hidden}
 .msg{min-width:0}
 .msg .bubble{min-width:0;max-width:100%;overflow-wrap:anywhere;word-break:break-word}
 .chat{min-width:0;overflow-x:hidden}
+
+/* صورة مريم جوه الفقاعة كعنصر مستقل بدل سطر واحد — بيمنع أي قص للحرف الأول */
+.chat .msg.her .bubble{display:flex;gap:6px;align-items:flex-start}
+.chat .msg.her .bubble::before{flex:0 0 18px;margin:1px 0 0;display:block;vertical-align:baseline}
