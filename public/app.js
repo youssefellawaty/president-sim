@@ -308,6 +308,15 @@ function renderEgypt() {
     ['رضا الشارع', `${num(e.public_satisfaction, 0)}%`],
   ];
   $('#sheetBody').innerHTML = `
+    <div class="h">جدول الرئيس <small id="agendaCount"></small></div>
+    <div id="agendaList" class="muted">جارٍ تحميل الجدول…</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 12px">
+      <button class="btn" data-cer="opening">افتتاح</button>
+      <button class="btn" data-cer="delegation">استقبال وفد</button>
+      <button class="btn" data-cer="conference">مؤتمر صحفي</button>
+      <button class="btn" data-cer="honor">تكريم</button>
+      <button class="btn" data-cer="condolence">عزاء</button>
+    </div>
     <div class="h">مصر · لوحة القيادة <small>محافظات: ${state.governorates.length}</small></div>
     <div class="kv">${rows.map(([k, v]) => `<div class="k">${k}</div><div class="v ar">${v}</div>`).join('')}</div>
     <div class="h" style="margin-top:14px">المحافظات</div>
@@ -318,6 +327,15 @@ function renderEgypt() {
       </div>`).join('')}</div>
     <div class="note">سكان المحافظات: تقديرات CAPMAS (نوفمبر 2023). المحافظون أسماء افتراضية داخل المحاكاة.</div>`;
   $('#sheetBody').querySelectorAll('[data-gov]').forEach((el) => el.addEventListener('click', () => showGovernorate(el.dataset.gov)));
+  $('#sheetBody').querySelectorAll('[data-cer]').forEach((b) => b.addEventListener('click', async () => {
+    b.disabled = true;
+    try {
+      await api('/api/ceremonies', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: b.dataset.cer, place: 'قصر الاتحادية' }) });
+      await loadAgenda();
+    } catch (e) { /* ignore */ }
+    b.disabled = false;
+  }));
+  loadAgenda();
 }
 
 function showGovernorate(id) {
@@ -329,7 +347,16 @@ function showGovernorate(id) {
       <div class="t">${g.name_ar} — محافظة</div>
       <div class="b">المحافظ: ${g.governor_name || '—'} · السكان: ${num(g.population)} · المساحة: ${num(g.area_km2)} كم²<br>
       مشروعات جارية: ${num(g.projects_active)} · متعثرة: ${num(g.projects_delayed)} · رضا المواطنين: ${num(g.satisfaction, 0)}%</div>
+      <div style="margin-top:6px"><button class="btn gold" data-visit="${g.id}">ترتيب زيارة ميدانية</button></div>
     </div>`);
+  document.querySelector('[data-visit]')?.addEventListener('click', async (ev) => {
+    ev.target.disabled = true; ev.target.textContent = '…';
+    try {
+      const r = await api('/api/visits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ governorate_id: g.id, purpose: 'زيارة ميدانية وتفقد المشروعات' }) });
+      ev.target.textContent = 'تم تجهيز الزيارة ✅';
+      await loadAgenda();
+    } catch (e) { ev.target.textContent = 'تعذر'; }
+  });
 }
 
 let govCache = null;

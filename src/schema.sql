@@ -350,3 +350,5 @@ CREATE TABLE IF NOT EXISTS world_markets (
   updated_at TIMESTAMPTZ,
   PRIMARY KEY (world_id, commodity)
 );
+
+ALTER TABLE meetings ADD COLUMN IF NOT EXISTS kind TEXT DEFAULT 'meeting';

@@ -321,6 +321,43 @@ app.post('/api/diplomacy/:countryId/propose', wrap(async (req, res) => {
   res.json(await diplomacy.proposeAgreement(w.id, req.params.countryId, kind));
 }));
 
+
+// ===== الحياة الرئاسية: زيارات ومناسبات =====
+app.post('/api/visits', wrap(async (req, res) => {
+  const w = await getWorld();
+  const d = await db();
+  const { governorate_id, purpose, when } = req.body || {};
+  const g = (await d.query('SELECT g.name_ar, gs.governor_name FROM governorates g LEFT JOIN governorate_state gs ON gs.governorate_id=g.id AND gs.world_id=$2 WHERE g.id=$1', [governorate_id, w.id])).rows[0];
+  if (!g) return res.status(400).json({ error: 'unknown governorate' });
+  const startsAt = when && !Number.isNaN(Date.parse(when)) ? new Date(when) : new Date(Date.now() + 86400000);
+  const m = (await d.query(
+    `INSERT INTO meetings (world_id,title_ar,with_name_ar,place_ar,starts_at,duration_minutes,status,notes_ar,kind)
+     VALUES ($1,$2,$3,$4,$5,180,'proposed',$6,'visit') RETURNING *`,
+    [w.id, `زيارة ${g.name_ar}`, g.governor_name || 'محافظ ' + g.name_ar, `محافظة ${g.name_ar}`, startsAt.toISOString(), purpose || null])).rows[0];
+  res.json({ meeting: m, governorate: g.name_ar, governor: g.governor_name });
+}));
+
+app.post('/api/ceremonies', wrap(async (req, res) => {
+  const w = await getWorld();
+  const d = await db();
+  const kinds = { opening: 'افتتاح مشروع', delegation: 'استقبال وفد', conference: 'مؤتمر صحفي', honor: 'تكريم مواطنين', condolence: 'واجب عزاء', national: 'احتفال وطني' };
+  const { kind, place, when } = req.body || {};
+  const label = kinds[kind] || kinds.opening;
+  const startsAt = when && !Number.isNaN(Date.parse(when)) ? new Date(when) : new Date(Date.now() + 2 * 86400000);
+  const m = (await d.query(
+    `INSERT INTO meetings (world_id,title_ar,with_name_ar,place_ar,starts_at,duration_minutes,status,notes_ar,kind)
+     VALUES ($1,$2,$3,$4,$5,90,'proposed',$6,'ceremony') RETURNING *`,
+    [w.id, label, null, place || 'القاهرة', startsAt.toISOString(), null])).rows[0];
+  res.json({ meeting: m, kinds });
+}));
+
+app.delete('/api/meetings/:id', wrap(async (req, res) => {
+  const w = await getWorld();
+  const d = await db();
+  await d.query('DELETE FROM meetings WHERE id=$1 AND world_id=$2', [Number(req.params.id), w.id]);
+  res.json({ ok: true });
+}));
+
 app.get('/api/decisions', wrap(async (req, res) => {
   const w = await getWorld();
   const d = await db();

@@ -215,6 +215,6 @@ export async function confirmMeeting(worldId, meetingId) {
 export async function todaysAgenda(worldId) {
   const d = await db();
   return (await d.query(
-    `SELECT id, title_ar, with_name_ar, place_ar, starts_at, duration_minutes, status FROM meetings
+    `SELECT id, title_ar, with_name_ar, place_ar, starts_at, duration_minutes, status, COALESCE(kind,'meeting') AS kind FROM meetings
      WHERE world_id=$1 AND starts_at >= now() - interval '1 day' ORDER BY starts_at LIMIT 20`, [worldId])).rows;
 }
