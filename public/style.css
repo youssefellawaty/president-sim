@@ -128,3 +128,10 @@ body{overflow:hidden}
 .chat-input{display:flex;gap:6px;margin-top:8px}
 .chat-input input{flex:1;background:#0b1524;border:1px solid rgba(200,162,74,.22);border-radius:10px;padding:9px 10px;color:var(--text);font-family:inherit;font-size:12px}
 .chat-input input::placeholder{color:#6d7c92}
+
+/* مريم — الصورة الرسمية الثابتة */
+.avatar{width:34px;height:34px;border-radius:50%;object-fit:cover;border:1.5px solid var(--gold);flex:0 0 auto;
+  box-shadow:0 2px 10px rgba(0,0,0,.45)}
+.chat .msg.her .bubble{position:relative}
+.chat .msg.her .bubble::before{content:'';display:inline-block;width:18px;height:18px;border-radius:50%;
+  background:url('/mariam-96.jpg') center/cover;vertical-align:-4px;margin-inline-end:6px;border:1px solid var(--line)}

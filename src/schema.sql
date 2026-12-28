@@ -352,3 +352,24 @@ CREATE TABLE IF NOT EXISTS world_markets (
 );
 
 ALTER TABLE meetings ADD COLUMN IF NOT EXISTS kind TEXT DEFAULT 'meeting';
+
+-- Phase A: safety net
+CREATE TABLE IF NOT EXISTS backups (
+  id BIGSERIAL PRIMARY KEY,
+  created_at TIMESTAMPTZ DEFAULT now(),
+  kind TEXT NOT NULL DEFAULT 'auto',
+  bytes INTEGER,
+  tables INTEGER,
+  payload JSONB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS backups_created ON backups (created_at DESC);
+
+CREATE TABLE IF NOT EXISTS error_log (
+  id BIGSERIAL PRIMARY KEY,
+  created_at TIMESTAMPTZ DEFAULT now(),
+  path TEXT,
+  method TEXT,
+  message TEXT,
+  stack TEXT
+);
+CREATE INDEX IF NOT EXISTS error_log_created ON error_log (created_at DESC);

@@ -2,6 +2,7 @@
 const $ = (s) => document.querySelector(s);
 const api = async (p, opts) => {
   const r = await fetch(p, opts);
+  if (r.status === 401) { location.replace('/gate.html'); throw new Error('locked'); }
   if (!r.ok) throw new Error(`${p} ${r.status}`);
   return r.json();
 };
@@ -502,7 +503,7 @@ function wireEventClicks() {
 async function renderAssistant() {
   const body = $('#sheetBody');
   body.innerHTML = `
-    <div class="h">مريم — المساعدة الرئاسية <small id="aiState"></small></div>
+    <div class="h"><img class="avatar" src="/mariam-96.jpg" alt="مريم" /><span>مريم — المساعدة الرئاسية</span> <small id="aiState"></small></div>
     <div id="chat" class="chat"></div>
     <div class="chat-input">
       <input id="chatText" placeholder="اكتب طلبك… مثال: تقرير وزارة الصحة" />

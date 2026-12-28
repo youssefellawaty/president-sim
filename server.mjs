@@ -1,6 +1,7 @@
 // PRESIDENT – WORLD SIMULATION :: web server (API + client)
 import express from 'express';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { db, migrate } from './src/db.mjs';
 import { advance, getWorld } from './src/sim/engine.mjs';
 import * as mariam from './src/telegram.mjs';
@@ -17,13 +18,85 @@ app.use((req, res, next) => {
   migrated.then(() => next()).catch(() => next());
 });
 app.use(express.json({ limit: '256kb' }));
+
+// ── Phase A: access gate ────────────────────────────────────────────────────
+// The app lives on a public URL but belongs to one person. A single secret
+// (app_settings.access_key) unlocks it once per device; the browser keeps a
+// cookie for a year. If no key is set the gate stays open, so the owner can
+// never be locked out by a deploy.
+const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
+const cookieFor = (key) => sha('pw:' + key);
+const FREE_API = ['/api/health', '/api/gate', '/api/telegram/webhook', '/api/tick', '/api/cron/tick', '/api/admin/backup', '/api/admin/backups'];
+const FREE_FILE = /(^\/icons\/)|(^\/data\/)|\/(style\.css|app\.js|sw\.js|manifest\.webmanifest|mariam[^/]*\.jpg|vendor\/.*)$/;
+let keyCache = { at: 0, val: null };
+async function accessKey() {
+  if (Date.now() - keyCache.at < 60000) return keyCache.val;
+  const d = await db();
+  const r = await d.query("SELECT value FROM app_settings WHERE key='access_key'");
+  keyCache = { at: Date.now(), val: r.rows[0]?.value || null };
+  return keyCache.val;
+}
+const readCookie = (req, name) => {
+  const m = (req.headers.cookie || '').match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
+  return m ? decodeURIComponent(m[1]) : null;
+};
+const gateHits = new Map();
+app.use(async (req, res, next) => {
+  try {
+    const p = req.path;
+    if (FREE_API.includes(p) || FREE_FILE.test(p) || p === '/gate.html') return next();
+    const key = await accessKey();
+    if (!key) return next(); // fail-open
+    const want = cookieFor(key);
+    const token = req.query.k || req.query.key;
+    if (token && String(token).length >= 6 && sha(token) === sha(key)) {
+      res.setHeader('Set-Cookie', `pw=${want}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax; Secure`);
+      const clean = req.originalUrl.split('?')[0];
+      return res.redirect(302, clean || '/');
+    }
+    if (readCookie(req, 'pw') === want) return next();
+    if (p.startsWith('/api/')) {
+      return res.status(401).json({ error: 'locked', message_ar: 'الجلسة مقفولة — افتح اللينك ومريم هتدخّلك.' });
+    }
+    return res.status(401).sendFile(path.resolve('public/gate.html'));
+  } catch (e) {
+    next();
+  }
+});
+
+app.post('/api/gate', async (req, res) => {
+  const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip || 'x';
+  const now = Date.now();
+  const h = gateHits.get(ip) || { n: 0, at: now };
+  if (now - h.at > 600000) { h.n = 0; h.at = now; }
+  h.n += 1; gateHits.set(ip, h);
+  if (h.n > 12) return res.status(429).json({ ok: false, message_ar: 'محاولات كتير — استنى ١٠ دقايق.' });
+  const key = await accessKey();
+  const given = String((req.body || {}).key || '').trim();
+  if (!key) return res.json({ ok: true });
+  if (!given || sha(given) !== sha(key)) return res.status(401).json({ ok: false, message_ar: 'كلمة السر غير صحيحة' });
+  res.setHeader('Set-Cookie', `pw=${cookieFor(key)}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax; Secure`);
+  res.json({ ok: true });
+});
+
 app.use(express.static(path.resolve('public'), { maxAge: '1h', index: 'index.html' }));
 
 const CAIRO = 'Africa/Cairo';
 const wrap = (fn) => (req, res) => fn(req, res).catch((e) => {
   console.error(e);
-  res.status(500).json({ error: String(e.message || e) });
+  logError(req, e);
+  if (res.headersSent) return;
+  res.status(500).json({ error: 'server_error', message_ar: 'حصل خطأ مؤقت — جرّب تاني.' });
 });
+
+// Best-effort error journal (never throws, never blocks the response).
+async function logError(req, e) {
+  try {
+    const d = await db();
+    await d.query('INSERT INTO error_log (path, method, message, stack) VALUES ($1,$2,$3,$4)',
+      [req?.originalUrl?.slice(0, 300) || null, req?.method || null, String(e?.message || e).slice(0, 800), String(e?.stack || '').slice(0, 3000)]);
+  } catch (_) { /* ignore */ }
+}
 
 async function worldNow() {
   const w = await getWorld();
@@ -149,14 +222,22 @@ app.get('/api/tick', wrap(async (req, res) => {
   if (!row || req.query.key !== row.value) return res.status(401).json({ ok: false });
   const w = await getWorld();
   const advanced = await advance(w.id);
+  let backup = null;
+  try {
+    const last = (await d.query('SELECT created_at FROM backups ORDER BY created_at DESC LIMIT 1')).rows[0];
+    if (!last || Date.now() - new Date(last.created_at).getTime() > 20 * 3600000) backup = (await runBackup('auto')).id;
+  } catch (e) { console.error('backup failed', e.message); }
   let telegram = null;
   if (await mariam.isConfigured()) {
     telegram = { ...(await mariam.dispatchNotifications(w.id, 8)), digest: await mariam.maybeDailyDigest(w.id) };
   }
-  res.json({ ok: true, advanced: advanced.steps, events: advanced.events, telegram });
+  res.json({ ok: true, advanced: advanced.steps, events: advanced.events, telegram, backup });
 }));
 
 app.get('/api/cron/tick', wrap(async (req, res) => {
+  const d = await db();
+  const row = (await d.query("SELECT value FROM app_settings WHERE key='tick_key'")).rows[0];
+  if (!row || req.query.key !== row.value) return res.status(401).json({ ok: false });
   const w = await getWorld();
   const r = await advance(w.id);
   res.json({ ok: true, cron: true, ...r });
@@ -165,6 +246,11 @@ app.get('/api/cron/tick', wrap(async (req, res) => {
 app.post('/api/advance', wrap(async (req, res) => {
   const w = await getWorld();
   const r = await advance(w.id);
+  let backup = null;
+  try {
+    const last = (await d.query('SELECT created_at FROM backups ORDER BY created_at DESC LIMIT 1')).rows[0];
+    if (!last || Date.now() - new Date(last.created_at).getTime() > 20 * 3600000) backup = (await runBackup('auto')).id;
+  } catch (e) { console.error('backup failed', e.message); }
   let telegram = null;
   if (await mariam.isConfigured()) {
     try { telegram = await mariam.dispatchNotifications(w.id); } catch (e) { telegram = { error: e.message }; }
@@ -376,6 +462,51 @@ app.post('/api/decisions', wrap(async (req, res) => {
      VALUES ($1,$2,$3,$4,$5,'executing',now(),$6) RETURNING *`,
     [w.id, title_ar, description_ar || null, cost_egp || null, duration_days || null, dueAt])).rows[0];
   res.json({ decision: r });
+}));
+
+// ── Phase A: backups ───────────────────────────────────────────────────────
+const BACKUP_TABLES = ['worlds', 'sim_ticks', 'countries', 'country_state', 'egypt_state', 'governorates',
+  'governorate_state', 'events', 'notifications', 'decisions', 'world_log', 'ministries', 'ministry_state',
+  'officials', 'projects', 'telegram_links', 'character_memory', 'conversations', 'meetings', 'agreements',
+  'diplomatic_actions', 'world_markets', 'data_sources'];
+
+async function runBackup(kind = 'auto') {
+  const d = await db();
+  const out = { created_at: new Date().toISOString(), kind, schema: 1, tables: {} };
+  for (const t of BACKUP_TABLES) {
+    try {
+      const r = await d.query(`SELECT * FROM ${t} ORDER BY 1 DESC LIMIT 5000`);
+      out.tables[t] = r.rows;
+    } catch (e) {
+      out.tables[t] = { error: String(e.message || e) };
+    }
+  }
+  out.settings_keys = (await d.query('SELECT key FROM app_settings ORDER BY key')).rows.map((r) => r.key);
+  const payload = JSON.stringify(out);
+  const r = await d.query('INSERT INTO backups (kind, bytes, tables, payload) VALUES ($1,$2,$3,$4) RETURNING id, created_at',
+    [kind, payload.length, BACKUP_TABLES.length, payload]);
+  await d.query('DELETE FROM backups WHERE id NOT IN (SELECT id FROM backups ORDER BY created_at DESC LIMIT 8)');
+  await d.query('DELETE FROM error_log WHERE id NOT IN (SELECT id FROM error_log ORDER BY created_at DESC LIMIT 400)');
+  return { id: r.rows[0].id, created_at: r.rows[0].created_at, bytes: payload.length, payload };
+}
+
+app.get('/api/admin/backup', wrap(async (req, res) => {
+  const d = await db();
+  const row = (await d.query("SELECT value FROM app_settings WHERE key='tick_key'")).rows[0];
+  if (!row || req.query.key !== row.value) return res.status(403).json({ error: 'forbidden' });
+  const b = await runBackup('manual');
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="president-backup-${b.id}.json"`);
+  res.send(b.payload);
+}));
+
+app.get('/api/admin/backups', wrap(async (req, res) => {
+  const d = await db();
+  const row = (await d.query("SELECT value FROM app_settings WHERE key='tick_key'")).rows[0];
+  if (!row || req.query.key !== row.value) return res.status(403).json({ error: 'forbidden' });
+  const rows = (await d.query('SELECT id, created_at, kind, bytes, tables FROM backups ORDER BY created_at DESC LIMIT 10')).rows;
+  const errs = (await d.query('SELECT id, created_at, path, message FROM error_log ORDER BY created_at DESC LIMIT 20')).rows;
+  res.json({ backups: rows, errors: errs });
 }));
 
 const port = process.env.PORT || 3000;
