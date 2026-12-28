@@ -300,9 +300,28 @@ function renderCountry() {
     <div style="display:flex;gap:6px;flex-wrap:wrap">
       ${AGREEMENT_KINDS.map((k) => `<button class="btn" data-agree="${k.id}">${k.label_ar}</button>`).join('')}
     </div>
-    <div id="agreeResult" class="note">اختر نوع الاتفاقية لتعرضها على ${c.name_ar}.</div>`}`;
+    <div id="agreeResult" class="note">اختر نوع الاتفاقية لتعرضها على ${c.name_ar}.</div>
+    <div class="h" style="margin-top:10px">إجراءات دبلوماسية</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      ${[['summit', 'دعوة لقمة'], ['summon', 'استدعاء السفير'], ['aid', 'حزمة مساعدات'], ['sanction', 'عقوبات'], ['treaty', 'معاهدة صداقة']]
+        .map(([id, label]) => `<button class="btn" data-dact="${id}">${label}</button>`).join('')}
+    </div>
+    <div id="dactResult" class="note"></div>`}`;
   $('#btnEventsCountry')?.addEventListener('click', () => setTab('events'));
   $('#btnGoEgypt')?.addEventListener('click', () => setTab('egypt'));
+  document.querySelectorAll('[data-dact]').forEach((b) => b.addEventListener('click', async () => {
+    b.disabled = true;
+    const box = $('#dactResult');
+    box.textContent = 'جارٍ التنفيذ…';
+    try {
+      const r = await api(`/api/diplomacy/${c.id}/act`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: b.dataset.dact }) });
+      box.innerHTML = `<b>${r.result}</b><br><small>التوتر: ${num(r.tension_before, 0)} ← ${num(r.tension_after, 0)} · ${r.label}</small>`;
+      state.countries = (await api('/api/countries')).countries;
+      state.byId = new Map(state.countries.map((x) => [String(x.id), x]));
+      paintCountries();
+    } catch (e) { box.textContent = 'تعذر تنفيذ الإجراء: ' + e.message; }
+    b.disabled = false;
+  }));
   document.querySelectorAll('[data-agree]').forEach((b) => b.addEventListener('click', async () => {
     b.disabled = true;
     const box = $('#agreeResult');

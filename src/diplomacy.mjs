@@ -105,3 +105,102 @@ export async function driftMarkets(worldId, hours, q) {
       [worldId, r.commodity, Math.round(next * 100) / 100, Math.round(change * 100) / 100]);
   }
 }
+
+// ── إجراءات دبلوماسية أعمق (المرحلة F) ─────────────────────────────────────
+export const DIPLO_ACTIONS = [
+  { id: 'summit', label_ar: 'دعوة لقمة', cost_egp: 0, hint: 'بتقلل التوتر لو الطرف التاني متقبل' },
+  { id: 'summon', label_ar: 'استدعاء السفير', cost_egp: 0, hint: 'بتبعت رسالة حازمة — ممكن تزود التوتر' },
+  { id: 'aid', label_ar: 'حزمة مساعدات', cost_egp: 2e9, hint: 'بتحسن العلاقات بسرعة ومكلفة' },
+  { id: 'sanction', label_ar: 'عقوبات', cost_egp: 0, hint: 'بترفع التوتر وبتأثر على التجارة' },
+  { id: 'treaty', label_ar: 'معاهدة صداقة', cost_egp: 0, hint: 'محتاجة توتر منخفض' },
+];
+
+export async function diplomaticAct(worldId, countryId, action) {
+  const d = await db();
+  const meta = DIPLO_ACTIONS.find((a) => a.id === action);
+  if (!meta) throw new Error('unknown action');
+  const c = (await d.query(
+    `SELECT c.name_ar, c.is_egypt, cs.tension_with_egypt AS tension, cs.relation_label, cs.stability
+     FROM countries c JOIN country_state cs ON cs.country_id=c.id AND cs.world_id=$1 WHERE c.id=$2`, [worldId, countryId])).rows[0];
+  if (!c) throw new Error('country not found');
+  if (c.is_egypt) throw new Error('لا يمكن تنفيذ إجراء دبلوماسي مع مصر نفسها');
+
+  const tension = Number(c.tension || 0);
+  let delta = 0, result = '';
+  switch (action) {
+    case 'summit': {
+      const ok = Math.random() < Math.max(0.15, 0.9 - tension / 100);
+      delta = ok ? -6 : 3;
+      result = ok
+        ? `${c.name_ar} وافقت على قمة ثنائية، والتوتر انخفض.`
+        : `${c.name_ar} اعتذرت عن القمة في الوقت الحالي، والرسالة وصلت بارتياح محدود.`;
+      break;
+    }
+    case 'summon': {
+      const backsDown = Math.random() < Math.max(0.1, 0.55 - tension / 200);
+      delta = backsDown ? -4 : 4;
+      result = backsDown
+        ? `سفير ${c.name_ar} اتستدعى، والطرف التاني قدّر الموقف وخفف لهجته.`
+        : `سفير ${c.name_ar} اتستدعى، وردّوا ببيان حاد — التوتر زاد.`;
+      break;
+    }
+    case 'aid': {
+      delta = -10;
+      await d.query('UPDATE egypt_state SET budget_expense = budget_expense + $2 WHERE world_id=$1', [worldId, meta.cost_egp]);
+      result = `حزمة مساعدات بمبلغ ${Math.round(meta.cost_egp / 1e9)} مليار جنيه اتقدمت لـ${c.name_ar}، والعلاقات اتحسنت بشكل واضح.`;
+      break;
+    }
+    case 'sanction': {
+      delta = 12;
+      result = `عقوبات اقتصادية اتفرضت على ${c.name_ar} — التوتر ارتفع بشكل حاد.`;
+      break;
+    }
+    case 'treaty': {
+      if (tension > 45) {
+        result = `${c.name_ar} رفضت توقيع معاهدة صداقة والتوتر عند ${Math.round(tension)} — لازم تهدئة الأول.`;
+        delta = 1;
+      } else {
+        delta = -12;
+        result = `معاهدة صداقة اتوقعت مع ${c.name_ar}، والعلاقات دخلت مرحلة جديدة.`;
+      }
+      break;
+    }
+    default: throw new Error('unknown action');
+  }
+
+  const next = Math.max(0, Math.min(100, tension + delta));
+  const label = next < 20 ? 'تحالف قوي' : next < 40 ? 'تعاون' : next < 60 ? 'علاقات عادية' : next < 80 ? 'توتر' : 'عداء';
+  await d.query(
+    `UPDATE country_state SET tension_with_egypt=$3, relation_label=$4, updated_at=now() WHERE world_id=$1 AND country_id=$2`,
+    [worldId, countryId, next, label]);
+  await d.query(
+    `INSERT INTO diplomatic_actions (world_id,country_id,action,note_ar,result_ar) VALUES ($1,$2,$3,$4,$5)`,
+    [worldId, countryId, action, meta.label_ar, result]);
+  await d.query(
+    `INSERT INTO events (world_id,occurred_at,category,severity,title_ar,body_ar,place_ar,country_id,status,actions,meta,source_kind)
+     VALUES ($1,now(),'international',$2,$3,$4,'خارجي',$5,'open','[]'::jsonb,$6,'presidential_order')`,
+    [worldId, Math.abs(delta) >= 8 ? 'high' : 'medium', `${meta.label_ar}: ${c.name_ar}`, result, countryId,
+     JSON.stringify({ action, tension_before: tension, tension_after: next })]);
+  await d.query(
+    `INSERT INTO notifications (world_id,event_id,level,title_ar,body_ar)
+     SELECT $1, id, $2, $3, $4 FROM events WHERE world_id=$1 ORDER BY id DESC LIMIT 1`,
+    [worldId, Math.abs(delta) >= 8 ? 'medium' : 'low', `${meta.label_ar}: ${c.name_ar}`, result]);
+  await d.query(
+    `INSERT INTO media_posts (world_id,outlet,tone,headline_ar,body_ar) VALUES ($1,$2,$3,$4,$5)`,
+    [worldId, 'وكالة أنباء الشرق الأوسط', delta < 0 ? 'positive' : delta > 6 ? 'hostile' : 'neutral',
+     `${meta.label_ar} مع ${c.name_ar}`, result]);
+  return { country: c.name_ar, action, result, tension_before: tension, tension_after: next, label };
+}
+
+export async function countryDiplomacy(worldId, countryId) {
+  const d = await db();
+  const actions = (await d.query(
+    `SELECT id, action, note_ar, result_ar, created_at FROM diplomatic_actions WHERE world_id=$1 AND country_id=$2 ORDER BY created_at DESC LIMIT 10`,
+    [worldId, countryId])).rows;
+  const agreements = (await d.query(
+    `SELECT id, kind, title_ar, status, created_at FROM agreements WHERE world_id=$1 AND country_id=$2 ORDER BY created_at DESC LIMIT 10`,
+    [worldId, countryId])).rows;
+  const st = (await d.query('SELECT tension_with_egypt AS tension, relation_label FROM country_state WHERE world_id=$1 AND country_id=$2',
+    [worldId, countryId])).rows[0] || {};
+  return { actions, agreements, tension: st.tension, relation_label: st.relation_label, options: DIPLO_ACTIONS };
+}

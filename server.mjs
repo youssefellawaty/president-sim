@@ -13,6 +13,7 @@ import { seedInstitution, generateInitiatives, decideInitiative } from './src/in
 import * as voice from './src/voice.mjs';
 import { applyDueDecisions, executeDecision, assignDecision, listDecisions } from './src/decisions.mjs';
 import { generateComplaints, generateMedia, resolveComplaint, mediaOverview } from './src/media.mjs';
+import { diplomaticAct, countryDiplomacy } from './src/diplomacy.mjs';
 
 const app = express();
 // Schema is idempotent (CREATE TABLE IF NOT EXISTS); run it once per process so new tables exist.
@@ -592,6 +593,21 @@ app.post('/api/documents/:id/sign', wrap(async (req, res) => {
   await d.query(`INSERT INTO notifications (world_id,level,title_ar,body_ar) VALUES ($1,'info',$2,$3)`,
     [w.id, 'تم التوقيع: ' + row.title_ar, 'الوثيقة موقعة ومثبتة في الملفات الرئاسية.']);
   res.json({ document: row });
+}));
+
+app.get('/api/diplomacy/:countryId', wrap(async (req, res) => {
+  const w = await getWorld();
+  res.json(await countryDiplomacy(w.id, req.params.countryId));
+}));
+
+app.post('/api/diplomacy/:countryId/act', wrap(async (req, res) => {
+  const w = await getWorld();
+  const action = (req.body || {}).action;
+  try {
+    res.json(await diplomaticAct(w.id, req.params.countryId, action));
+  } catch (e) {
+    res.status(400).json({ error: String(e.message || e) });
+  }
 }));
 
 app.get('/api/media', wrap(async (req, res) => {
