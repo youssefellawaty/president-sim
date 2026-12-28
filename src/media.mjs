@@ -35,7 +35,8 @@ export async function generateMedia(worldId) {
   const sat = Number((await d.query('SELECT public_satisfaction AS satisfaction FROM egypt_state WHERE world_id=$1', [worldId])).rows[0]?.satisfaction || 50);
   const tone = ev.severity === 'critical' || ev.severity === 'high' ? (sat < 50 ? 'hostile' : 'critical') : sat >= 65 ? 'positive' : 'neutral';
   const outlet = OUTLETS[Math.floor(Math.random() * OUTLETS.length)];
-  const headline = tone === 'positive' ? `الرئاسة تتحرك: ${ev.title_ar}` : tone === 'hostile' ? `تساؤلات واسعة: ${ev.title_ar}` : `متابعة: ${ev.title_ar}`;
+  const clean = String(ev.title_ar).replace(/^(قرار نُفّذ|قرار نفذ|متابعة|اجتماع معتمد|توجيه رئاسي إلى)\s*:\s*/g, '');
+  const headline = tone === 'positive' ? `الرئاسة تتحرك: ${clean}` : tone === 'hostile' ? `تساؤلات واسعة: ${clean}` : `متابعة: ${clean}`;
   await d.query('INSERT INTO media_posts (world_id,outlet,tone,headline_ar,body_ar,event_id) VALUES ($1,$2,$3,$4,$5,$6)',
     [worldId, outlet, tone, headline, `تغطية خاصة من ${outlet} — رضا الشارع الحالي ${Math.round(sat)}%.`, ev.id]);
   return { created: 1 };
