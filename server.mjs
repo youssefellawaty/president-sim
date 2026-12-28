@@ -137,6 +137,22 @@ app.get('/api/absence-report', wrap(async (req, res) => {
   res.json({ since: since ? since.toISOString() : null, hours_away: hoursAway, total: rows.length, by_category: byCat, events: rows.slice(0, 60) });
 }));
 
+
+// External scheduler hook (free uptime pinger or Vercel cron): advances the world,
+// pushes queued notifications and the morning digest. Guarded by a private key.
+app.get('/api/tick', wrap(async (req, res) => {
+  const d = await db();
+  const row = (await d.query("SELECT value FROM app_settings WHERE key='tick_key'")).rows[0];
+  if (!row || req.query.key !== row.value) return res.status(401).json({ ok: false });
+  const w = await getWorld();
+  const advanced = await advance(w.id);
+  let telegram = null;
+  if (await mariam.isConfigured()) {
+    telegram = { ...(await mariam.dispatchNotifications(w.id, 8)), digest: await mariam.maybeDailyDigest(w.id) };
+  }
+  res.json({ ok: true, advanced: advanced.steps, events: advanced.events, telegram });
+}));
+
 app.get('/api/cron/tick', wrap(async (req, res) => {
   const w = await getWorld();
   const r = await advance(w.id);
