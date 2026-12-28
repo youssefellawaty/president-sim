@@ -32,7 +32,7 @@ export async function generateMedia(worldId) {
   if (!ev) return { created: 0 };
   const seen = (await d.query('SELECT 1 FROM media_posts WHERE world_id=$1 AND event_id=$2 LIMIT 1', [worldId, ev.id])).rows[0];
   if (seen) return { created: 0 };
-  const sat = Number((await d.query('SELECT satisfaction FROM egypt_state WHERE world_id=$1', [worldId])).rows[0]?.satisfaction || 50);
+  const sat = Number((await d.query('SELECT public_satisfaction AS satisfaction FROM egypt_state WHERE world_id=$1', [worldId])).rows[0]?.satisfaction || 50);
   const tone = ev.severity === 'critical' || ev.severity === 'high' ? (sat < 50 ? 'hostile' : 'critical') : sat >= 65 ? 'positive' : 'neutral';
   const outlet = OUTLETS[Math.floor(Math.random() * OUTLETS.length)];
   const headline = tone === 'positive' ? `الرئاسة تتحرك: ${ev.title_ar}` : tone === 'hostile' ? `تساؤلات واسعة: ${ev.title_ar}` : `متابعة: ${ev.title_ar}`;
@@ -51,7 +51,7 @@ export async function resolveComplaint(worldId, id) {
     await d.query('UPDATE governorate_state SET satisfaction = LEAST(100, satisfaction + 2) WHERE world_id=$1 AND governorate_id=$2',
       [worldId, c.governorate_id]);
   }
-  await d.query('UPDATE egypt_state SET satisfaction = LEAST(100, satisfaction + 1) WHERE world_id=$1', [worldId]);
+  await d.query('UPDATE egypt_state SET public_satisfaction = LEAST(100, public_satisfaction + 1) WHERE world_id=$1', [worldId]);
   await d.query(`INSERT INTO notifications (world_id,level,title_ar,body_ar) VALUES ($1,'info',$2,$3)`,
     [worldId, 'شكوى اتحلت', 'اتاخد إجراء بخصوص: ' + c.text_ar.slice(0, 90)]);
   return c;
@@ -63,7 +63,7 @@ export async function mediaOverview(worldId) {
   const complaints = (await d.query(
     `SELECT c.id, c.text_ar, c.status, c.created_at, g.name_ar AS governorate FROM complaints c
      LEFT JOIN governorates g ON g.id=c.governorate_id WHERE c.world_id=$1 ORDER BY CASE c.status WHEN 'open' THEN 0 ELSE 1 END, c.created_at DESC LIMIT 12`, [worldId])).rows;
-  const st = (await d.query('SELECT satisfaction, stability FROM egypt_state WHERE world_id=$1', [worldId])).rows[0] || {};
+  const st = (await d.query('SELECT public_satisfaction AS satisfaction, stability FROM egypt_state WHERE world_id=$1', [worldId])).rows[0] || {};
   const toneCount = posts.reduce((a, p) => (a[p.tone] = (a[p.tone] || 0) + 1, a), {});
   return { posts, complaints, satisfaction: st.satisfaction, stability: st.stability, tone_counts: toneCount };
 }
