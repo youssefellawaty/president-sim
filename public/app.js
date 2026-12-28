@@ -415,29 +415,132 @@ function wireEventClicks() {
 async function renderAssistant() {
   const body = $('#sheetBody');
   body.innerHTML = `
-    <div class="h">مريم — السكرتيرة الرئاسية <small>تليجرام</small></div>
-    <div class="muted">مريم تبعتلك الأحداث العاجلة والمهمة على تليجرام، والتقرير الصباحي كل يوم ٨ الصبح، وتقدر تكلّمها بالعربي.</div>
-    <div id="tgBox" class="note">جارٍ التحقق من الربط…</div>
-    <button class="btn gold" id="btnLinkTg" style="margin-top:10px;width:100%">ربط تليجرام</button>`;
+    <div class="h">مريم — المساعدة الرئاسية <small id="aiState"></small></div>
+    <div id="chat" class="chat"></div>
+    <div class="chat-input">
+      <input id="chatText" placeholder="اكتب طلبك… مثال: تقرير وزارة الصحة" />
+      <button class="btn gold" id="chatSend">إرسال</button>
+    </div>
+    <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+      <button class="btn" data-q="تقرير عام">تقرير عام</button>
+      <button class="btn" data-q="آخر الأحداث">آخر الأحداث</button>
+      <button class="btn" data-q="عايز أقابل وزير الصحة بكرة">اجتماع مع وزير</button>
+      <button class="btn" id="btnOfficials">الشخصيات</button>
+      <button class="btn" id="btnLinkTg">ربط تليجرام</button>
+    </div>
+    <div id="tgBox" class="note" style="margin-top:8px">…</div>`;
+
+  const chat = $('#chat');
+  const add = (role, text, extra = '') => {
+    const div = document.createElement('div');
+    div.className = 'msg ' + role;
+    div.innerHTML = `<div class="bubble">${text.replace(/\n/g, '<br>')}</div>${extra}`;
+    chat.appendChild(div);
+    chat.scrollTop = chat.scrollHeight;
+  };
+
   try {
-    const st = await api('/api/telegram/status');
-    const box = $('#tgBox');
-    if (!st.configured) {
-      box.innerHTML = 'البوت جاهز في اللعبة بس محتاج توكن البوت على السيرفر (إعداد لمرة واحدة).';
-    } else if (st.linked) {
-      box.innerHTML = `✅ مربوط بحساب ${st.linked.first_name || st.linked.username || st.linked.chat_id}<br>رسائل في الانتظار: ${st.pending_notifications}`;
-    } else {
-      box.innerHTML = 'مش مربوط بعد — اضغط «ربط تليجرام» وابعت الكود للبوت.';
+    const hist = await api('/api/conversations');
+    if (hist.messages.length) hist.messages.forEach((m) => add(m.role === 'user' ? 'me' : 'her', m.text_ar));
+    else add('her', 'تحت أمرك يا سيادة الرئيس. أقدر أطلعلك تقارير، أجهز اجتماعات وزيارات، أو أسجل توجيهات لأي وزارة.');
+    const st = await api('/api/assistant/status');
+    $('#aiState').textContent = st.ai_ready ? 'ذكاء اصطناعي مفعّل' : 'وضع القواعد';
+  } catch (e) { add('her', 'تعذر تحميل المحادثة.'); }
+
+  const send = async (text) => {
+    if (!text.trim()) return;
+    add('me', text);
+    const typing = document.createElement('div');
+    typing.className = 'msg her';
+    typing.innerHTML = '<div class="bubble">…</div>';
+    chat.appendChild(typing); chat.scrollTop = chat.scrollHeight;
+    try {
+      const r = await api('/api/assistant', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+      typing.remove();
+      let extra = '';
+      if (r.meeting_id) extra = `<div style="margin-top:4px"><button class="btn gold" data-confirm="${r.meeting_id}">اعتماد الموعد</button></div>`;
+      add('her', r.text, extra);
+      if (r.meeting_id) {
+        chat.querySelector(`[data-confirm="${r.meeting_id}"]`)?.addEventListener('click', async (ev) => {
+          ev.target.disabled = true;
+          await api(`/api/meetings/${r.meeting_id}/confirm`, { method: 'POST' });
+          ev.target.textContent = 'تم الاعتماد ✅';
+          state.agenda = null;
+        });
+      }
+    } catch (e) {
+      typing.remove();
+      add('her', 'حصل خطأ: ' + e.message);
     }
-  } catch (e) {
-    $('#tgBox').textContent = 'تعذر قراءة حالة الربط: ' + e.message;
-  }
+  };
+
+  $('#chatSend').addEventListener('click', () => { const v = $('#chatText').value; $('#chatText').value = ''; send(v); });
+  $('#chatText').addEventListener('keydown', (e) => { if (e.key === 'Enter') { const v = e.target.value; e.target.value = ''; send(v); } });
+  body.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => send(b.dataset.q)));
+  $('#btnOfficials').addEventListener('click', renderOfficials);
+
+  try {
+    const tg = await api('/api/telegram/status');
+    const box = $('#tgBox');
+    box.innerHTML = tg.configured
+      ? (tg.linked ? `✅ مريم مربوطة بتليجرام (${tg.linked.first_name || tg.linked.chat_id}) · في انتظار الإرسال: ${tg.pending_notifications}` : 'مريم جاهزة على تليجرام — اضغط «ربط تليجرام» وابعت الكود للبوت.')
+      : 'بوت تليجرام محتاج إعداد على السيرفر.';
+  } catch (e) { /* ignore */ }
   $('#btnLinkTg').addEventListener('click', async () => {
     try {
       const r = await api('/api/telegram/link-code', { method: 'POST' });
-      $('#tgBox').innerHTML = `كود الربط: <b style="font-size:16px;letter-spacing:2px">${r.code}</b><br>${r.bot ? 'ابعت للبوت @' + r.bot + ':' : 'ابعت للبوت:'}<br><code>/start ${r.code}</code><br><small>الكود صالح ساعة واحدة.</small>`;
-    } catch (e) { $('#tgBox').textContent = 'تعذر إنشاء الكود: ' + e.message; }
+      $('#tgBox').innerHTML = `كود الربط: <b style="font-size:15px;letter-spacing:2px">${r.code}</b><br>${r.bot ? 'ابعت للبوت @' + r.bot + ':' : ''}<br><code>/start ${r.code}</code>`;
+    } catch (e) { $('#tgBox').textContent = 'تعذر إنشاء الكود'; }
   });
+}
+
+async function renderOfficials() {
+  const body = $('#sheetBody');
+  body.innerHTML = '<div class="skel">جارٍ تحميل الشخصيات…</div>';
+  const { officials } = await api('/api/officials');
+  body.innerHTML = `
+    <div class="h">الشخصيات <small>${officials.length}</small></div>
+    ${officials.map((o) => `
+      <div class="govrow" data-off="${o.id}">
+        <div class="g"><span>${o.name}</span><small>${o.role_ar}${o.office_ar ? ' · ' + o.office_ar : ''}</small></div>
+        <div class="s">${o.memories ? o.memories + ' ذكرى' : ''}</div>
+      </div>`).join('')}`;
+  body.querySelectorAll('[data-off]').forEach((el) => el.addEventListener('click', () => openOfficial(el.dataset.off)));
+}
+
+async function openOfficial(id) {
+  const body = $('#sheetBody');
+  body.innerHTML = '<div class="skel">…</div>';
+  const d = await api('/api/officials/' + id);
+  const o = d.official;
+  body.innerHTML = `
+    <div class="h">${o.name} <small>${o.role_ar}${o.office_ar ? ' · ' + o.office_ar : ''}</small></div>
+    <div class="muted">شخصية افتراضية داخل المحاكاة، ولها ذاكرة بما دار بينكما.</div>
+    <div id="chat" class="chat" style="margin-top:8px">
+      ${d.conversation.length ? d.conversation.map((m) => `<div class="msg ${m.role === 'user' ? 'me' : 'her'}"><div class="bubble">${m.text_ar.replace(/\n/g, '<br>')}</div></div>`).join('') : '<div class="msg her"><div class="bubble">تحت أمر سيادة الرئيس، أنا في الخدمة.</div></div>'}
+    </div>
+    <div class="chat-input">
+      <input id="offText" placeholder="اكتب ما تريد أن تقوله له…" />
+      <button class="btn gold" id="offSend">إرسال</button>
+    </div>
+    ${d.memory.length ? `<div class="h" style="margin-top:12px">الذاكرة <small>${d.memory.length}</small></div>` + d.memory.slice(0, 6).map((m) => `<div class="prow"><div class="pn">${m.text_ar.slice(0, 120)}</div></div>`).join('') : ''}`;
+  const chat = $('#chat');
+  const add = (role, text) => {
+    const div = document.createElement('div');
+    div.className = 'msg ' + role;
+    div.innerHTML = `<div class="bubble">${text.replace(/\n/g, '<br>')}</div>`;
+    chat.appendChild(div); chat.scrollTop = chat.scrollHeight;
+  };
+  const send = async (text) => {
+    if (!text.trim()) return;
+    add('me', text);
+    try {
+      const r = await api(`/api/officials/${id}/talk`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+      add('her', r.reply);
+    } catch (e) { add('her', 'تعذر الرد: ' + e.message); }
+  };
+  $('#offSend').addEventListener('click', () => { const v = $('#offText').value; $('#offText').value = ''; send(v); });
+  $('#offText').addEventListener('keydown', (e) => { if (e.key === 'Enter') { const v = e.target.value; e.target.value = ''; send(v); } });
 }
 
 const sevLabel = (s) => ({ critical: 'عاجل جدًا', high: 'عاجل', medium: 'مهم', low: 'عادي' }[s] || s);

@@ -279,3 +279,41 @@ CREATE TABLE IF NOT EXISTS app_settings (
   value TEXT,
   updated_at TIMESTAMPTZ DEFAULT now()
 );
+
+-- ===== Phase 5: AI assistant and characters =====
+CREATE TABLE IF NOT EXISTS character_memory (
+  id BIGSERIAL PRIMARY KEY,
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  official_id BIGINT REFERENCES officials(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL DEFAULT 'note',
+  text_ar TEXT NOT NULL,
+  event_id BIGINT,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS character_memory_off ON character_memory (world_id, official_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS conversations (
+  id BIGSERIAL PRIMARY KEY,
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  channel TEXT NOT NULL DEFAULT 'app',
+  official_id BIGINT,
+  role TEXT NOT NULL,
+  text_ar TEXT NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS conversations_time ON conversations (world_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS meetings (
+  id BIGSERIAL PRIMARY KEY,
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  title_ar TEXT NOT NULL,
+  with_official_id BIGINT REFERENCES officials(id) ON DELETE SET NULL,
+  with_name_ar TEXT,
+  place_ar TEXT,
+  starts_at TIMESTAMPTZ NOT NULL,
+  duration_minutes INTEGER DEFAULT 30,
+  status TEXT NOT NULL DEFAULT 'proposed',
+  notes_ar TEXT,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS meetings_time ON meetings (world_id, starts_at);

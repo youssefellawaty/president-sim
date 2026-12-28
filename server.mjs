@@ -5,6 +5,8 @@ import { db, migrate } from './src/db.mjs';
 import { advance, getWorld } from './src/sim/engine.mjs';
 import * as mariam from './src/telegram.mjs';
 import { ACTIONS, actOnEvent } from './src/sim/event-actions.mjs';
+import * as assistant from './src/assistant.mjs';
+import { aiReady } from './src/ai.mjs';
 
 const app = express();
 // Schema is idempotent (CREATE TABLE IF NOT EXISTS); run it once per process so new tables exist.
@@ -236,6 +238,58 @@ app.get('/api/telegram/dispatch', wrap(async (req, res) => {
   const sent = await mariam.dispatchNotifications(w.id);
   const digest = await mariam.maybeDailyDigest(w.id);
   res.json({ ok: true, ...sent, digest });
+}));
+
+
+// ===== المساعد الرئاسي والشخصيات =====
+app.post('/api/assistant', wrap(async (req, res) => {
+  const w = await getWorld();
+  const text = String(req.body?.text || '').trim();
+  if (!text) return res.status(400).json({ error: 'text required' });
+  res.json(await assistant.handleAssistantMessage(w.id, text, { channel: 'app' }));
+}));
+
+app.get('/api/conversations', wrap(async (req, res) => {
+  const w = await getWorld();
+  const d = await db();
+  const rows = (await d.query(
+    `SELECT role, text_ar, created_at FROM conversations WHERE world_id=$1 AND channel='app' ORDER BY created_at DESC LIMIT 30`, [w.id])).rows.reverse();
+  res.json({ messages: rows });
+}));
+
+app.get('/api/assistant/status', wrap(async (req, res) => {
+  res.json({ ai_ready: await aiReady() });
+}));
+
+app.get('/api/officials', wrap(async (req, res) => {
+  const w = await getWorld();
+  res.json({ officials: await assistant.listOfficials(w.id) });
+}));
+
+app.get('/api/officials/:id', wrap(async (req, res) => {
+  const w = await getWorld();
+  const d = await assistant.officialDetail(w.id, Number(req.params.id));
+  if (!d) return res.status(404).json({ error: 'not found' });
+  res.json(d);
+}));
+
+app.post('/api/officials/:id/talk', wrap(async (req, res) => {
+  const w = await getWorld();
+  const text = String(req.body?.text || '').trim();
+  if (!text) return res.status(400).json({ error: 'text required' });
+  res.json(await assistant.talkToOfficial(w.id, Number(req.params.id), text));
+}));
+
+app.get('/api/agenda', wrap(async (req, res) => {
+  const w = await getWorld();
+  res.json({ meetings: await assistant.todaysAgenda(w.id) });
+}));
+
+app.post('/api/meetings/:id/confirm', wrap(async (req, res) => {
+  const w = await getWorld();
+  const m = await assistant.confirmMeeting(w.id, Number(req.params.id));
+  if (!m) return res.status(404).json({ error: 'not found' });
+  res.json({ meeting: m });
 }));
 
 app.get('/api/decisions', wrap(async (req, res) => {

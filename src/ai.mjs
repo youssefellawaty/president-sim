@@ -1,0 +1,63 @@
+// Gemini for language only. Numbers, time and money always come from the rule engine.
+import { db } from './db.mjs';
+
+let cachedKey = null;
+export async function apiKey() {
+  if (process.env.GEMINI_API_KEY) return process.env.GEMINI_API_KEY;
+  if (cachedKey !== null) return cachedKey;
+  const d = await db();
+  const row = (await d.query("SELECT value FROM app_settings WHERE key='gemini_api_key'")).rows[0];
+  cachedKey = (row && row.value) || '';
+  return cachedKey;
+}
+export const aiReady = async () => Boolean(await apiKey());
+
+const MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+
+export async function generate({ system, prompt, json = false, maxTokens = 900, temperature = 0.8 }) {
+  const key = await apiKey();
+  if (!key) throw new Error('no_ai_key');
+  const body = {
+    systemInstruction: system ? { parts: [{ text: system }] } : undefined,
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    generationConfig: {
+      temperature,
+      maxOutputTokens: maxTokens,
+      ...(json ? { responseMimeType: 'application/json' } : {}),
+    },
+  };
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${key}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error(`gemini ${r.status}: ${JSON.stringify(j.error?.message || j).slice(0, 200)}`);
+  const text = (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('').trim();
+  if (!text) throw new Error('gemini empty response');
+  return text;
+}
+
+// Compact, factual snapshot the model may talk about. Never invented numbers.
+export async function worldContext(worldId) {
+  const d = await db();
+  const e = (await d.query('SELECT * FROM egypt_state WHERE world_id=$1', [worldId])).rows[0];
+  const events = (await d.query(
+    `SELECT id, title_ar, category, severity, occurred_at FROM events WHERE world_id=$1 ORDER BY occurred_at DESC LIMIT 8`, [worldId])).rows;
+  const mins = (await d.query(
+    `SELECT m.name_ar, ms.minister_name, ms.performance FROM ministry_state ms JOIN ministries m ON m.id=ms.ministry_id
+     WHERE ms.world_id=$1 ORDER BY ms.performance ASC LIMIT 5`, [worldId])).rows;
+  const projs = (await d.query(
+    `SELECT name_ar, progress, status FROM projects WHERE world_id=$1 AND status='running' ORDER BY due_at ASC LIMIT 5`, [worldId])).rows;
+  return {
+    egypt: e ? {
+      gdp_billion_usd: Math.round(Number(e.gdp_usd) / 1e9), inflation: Number(e.inflation).toFixed(1),
+      fx: Number(e.fx_egp_usd).toFixed(2), reserves_billion: Math.round(Number(e.reserves_usd) / 1e9),
+      unemployment: Number(e.unemployment).toFixed(1), stability: Math.round(e.stability),
+      satisfaction: Math.round(e.public_satisfaction),
+    } : null,
+    recent_events: events,
+    weak_ministries: mins,
+    running_projects: projs,
+  };
+}
