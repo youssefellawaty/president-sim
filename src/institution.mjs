@@ -56,8 +56,8 @@ export async function generateInitiatives(worldId) {
   }
 
   const tense = (await d.query(
-    `SELECT c.name_ar, cs.tension FROM countries c JOIN country_state cs ON cs.country_id=c.id AND cs.world_id=$1
-     WHERE cs.tension >= 65 ORDER BY cs.tension DESC LIMIT 1`, [worldId])).rows[0];
+    `SELECT c.name_ar, cs.tension_with_egypt AS tension FROM countries c JOIN country_state cs ON cs.country_id=c.id AND cs.world_id=$1
+     WHERE cs.tension_with_egypt >= 65 ORDER BY cs.tension_with_egypt DESC LIMIT 1`, [worldId])).rows[0];
   if (tense) {
     ideas.push({
       kind: 'diplomacy',
