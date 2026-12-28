@@ -189,3 +189,8 @@ body{overflow:hidden}
   .office{font-size:8.5px}
   .econ-strip{overflow-x:auto}
 }
+
+/* فقاعات المحادثة: منع أي نص خارج الحدود */
+.msg{min-width:0}
+.msg .bubble{min-width:0;max-width:100%;overflow-wrap:anywhere;word-break:break-word}
+.chat{min-width:0;overflow-x:hidden}
