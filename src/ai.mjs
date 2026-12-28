@@ -12,7 +12,7 @@ export async function apiKey() {
 }
 export const aiReady = async () => Boolean(await apiKey());
 
-const MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const MODEL = process.env.GEMINI_MODEL || 'gemini-flash-latest';
 
 export async function generate({ system, prompt, json = false, maxTokens = 900, temperature = 0.8 }) {
   const key = await apiKey();
