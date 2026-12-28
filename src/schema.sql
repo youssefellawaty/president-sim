@@ -419,3 +419,8 @@ CREATE TABLE IF NOT EXISTS voice_calls (
   ended_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS voice_calls_world ON voice_calls (world_id, started_at DESC);
+
+-- Phase E: decision lifecycle
+ALTER TABLE decisions ADD COLUMN IF NOT EXISTS assignee_kind TEXT;
+ALTER TABLE decisions ADD COLUMN IF NOT EXISTS assignee_id TEXT;
+CREATE INDEX IF NOT EXISTS decisions_world_status ON decisions (world_id, status, due_at);

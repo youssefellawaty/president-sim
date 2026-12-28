@@ -637,12 +637,26 @@ async function renderInstitution() {
           <button class="btn" data-init="${i.id}" data-act="dismiss">تجاهل</button>
         </div>
       </div>`).join('') : '<div class="note">مفيش مبادرات معلقة دلوقتي — مريم بتراجع الموقف كل ٥ دقايق.</div>'}
+    <div class="h" style="margin-top:14px">القرارات <small>${(d.decisions || []).length}</small></div>
+    ${(d.decisions || []).length ? d.decisions.slice(0, 8).map((c) => `
+      <div class="govrow" data-dec="${c.id}">
+        <div class="g"><span>${c.title_ar}</span><small>${c.status === 'done' ? 'منفّذ ✅' : c.status === 'executing' ? 'قيد التنفيذ' : 'مسودة'}${c.effects && c.effects.text ? ' · ' + c.effects.text : ''}</small></div>
+        <div class="s">${c.status === 'done' ? '' : '<button class="btn gold" data-exec="' + c.id + '">نفّذ</button>'}</div>
+      </div>`).join('') : '<div class="note">مفيش قرارات لسه.</div>'}
     <div class="h" style="margin-top:14px">الملفات <small>${d.documents.length}</small></div>
     ${d.documents.length ? d.documents.map((f) => `<div class="govrow" data-doc="${f.id}">
         <div class="g"><span>${f.title_ar}</span><small>${f.kind}${f.signed_at ? ' · موقّع ✅' : ''}</small></div>
         <div class="s">${f.signed_at ? '' : '<button class="btn" data-sign="' + f.id + '">توقيع</button>'}</div>
       </div>`).join('') : '<div class="note">لسه مفيش ملفات.</div>'}`;
   body.querySelectorAll('[data-off]').forEach((el) => el.addEventListener('click', () => openOfficial(el.dataset.off)));
+  body.querySelectorAll('[data-exec]').forEach((el) => el.addEventListener('click', async (ev) => {
+    ev.stopPropagation();
+    el.disabled = true;
+    try {
+      await api(`/api/decisions/${el.dataset.exec}/execute`, { method: 'POST' });
+      renderInstitution();
+    } catch (e) { el.disabled = false; }
+  }));
   body.querySelectorAll('[data-sign]').forEach((el) => el.addEventListener('click', async (ev) => {
     ev.stopPropagation();
     el.disabled = true;

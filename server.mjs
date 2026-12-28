@@ -11,6 +11,7 @@ import { aiReady } from './src/ai.mjs';
 import * as diplomacy from './src/diplomacy.mjs';
 import { seedInstitution, generateInitiatives, decideInitiative } from './src/institution.mjs';
 import * as voice from './src/voice.mjs';
+import { applyDueDecisions, executeDecision, assignDecision, listDecisions } from './src/decisions.mjs';
 
 const app = express();
 // Schema is idempotent (CREATE TABLE IF NOT EXISTS); run it once per process so new tables exist.
@@ -224,6 +225,8 @@ app.get('/api/tick', wrap(async (req, res) => {
   if (!row || req.query.key !== row.value) return res.status(401).json({ ok: false });
   const w = await getWorld();
   const advanced = await advance(w.id);
+  let decisions = null;
+  try { decisions = await applyDueDecisions(w.id); } catch (e) { console.error('decisions failed', e.message); }
   let initiatives = null;
   try { initiatives = await generateInitiatives(w.id); } catch (e) { console.error('initiatives failed', e.message); }
   let backup = null;
@@ -235,7 +238,7 @@ app.get('/api/tick', wrap(async (req, res) => {
   if (await mariam.isConfigured()) {
     telegram = { ...(await mariam.dispatchNotifications(w.id, 8)), digest: await mariam.maybeDailyDigest(w.id) };
   }
-  res.json({ ok: true, advanced: advanced.steps, events: advanced.events, telegram, backup, initiatives });
+  res.json({ ok: true, advanced: advanced.steps, events: advanced.events, telegram, backup, initiatives, decisions });
 }));
 
 app.get('/api/cron/tick', wrap(async (req, res) => {
@@ -250,6 +253,8 @@ app.get('/api/cron/tick', wrap(async (req, res) => {
 app.post('/api/advance', wrap(async (req, res) => {
   const w = await getWorld();
   const r = await advance(w.id);
+  let decisions = null;
+  try { decisions = await applyDueDecisions(w.id); } catch (e) { console.error('decisions failed', e.message); }
   let initiatives = null;
   try { initiatives = await generateInitiatives(w.id); } catch (e) { console.error('initiatives failed', e.message); }
   let backup = null;
@@ -553,11 +558,12 @@ app.get('/api/institution', wrap(async (req, res) => {
      WHERE world_id=$1 ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, created_at DESC LIMIT 12`, [w.id])).rows;
   const documents = (await d.query(
     `SELECT id, title_ar, body_ar, kind, created_at, signed_at FROM documents WHERE world_id=$1 ORDER BY created_at DESC LIMIT 20`, [w.id])).rows;
+  const decisions = await listDecisions(w.id, 12);
   res.json({
     chief_of_staff: staff.find((x) => x.role_kind === 'chief_of_staff') || null,
     advisers: staff.filter((x) => x.role_kind === 'adviser'),
     secretariat: staff.filter((x) => x.role_kind === 'secretariat'),
-    initiatives, documents,
+    initiatives, documents, decisions,
   });
 }));
 
@@ -581,6 +587,26 @@ app.post('/api/documents/:id/sign', wrap(async (req, res) => {
   await d.query(`INSERT INTO notifications (world_id,level,title_ar,body_ar) VALUES ($1,'info',$2,$3)`,
     [w.id, 'تم التوقيع: ' + row.title_ar, 'الوثيقة موقعة ومثبتة في الملفات الرئاسية.']);
   res.json({ document: row });
+}));
+
+app.get('/api/decisions/list', wrap(async (req, res) => {
+  const w = await getWorld();
+  res.json({ decisions: await listDecisions(w.id, Number(req.query.limit) || 30) });
+}));
+
+app.post('/api/decisions/:id/execute', wrap(async (req, res) => {
+  const w = await getWorld();
+  const r = await executeDecision(w.id, Number(req.params.id));
+  if (r.error) return res.status(404).json(r);
+  res.json(r);
+}));
+
+app.post('/api/decisions/:id/assign', wrap(async (req, res) => {
+  const w = await getWorld();
+  const { kind, target_id: targetId, days } = req.body || {};
+  const r = await assignDecision(w.id, Number(req.params.id), { kind, targetId, days });
+  if (!r) return res.status(404).json({ error: 'not_found' });
+  res.json({ decision: r });
 }));
 
 app.get('/api/documents', wrap(async (req, res) => {
