@@ -424,3 +424,29 @@ CREATE INDEX IF NOT EXISTS voice_calls_world ON voice_calls (world_id, started_a
 ALTER TABLE decisions ADD COLUMN IF NOT EXISTS assignee_kind TEXT;
 ALTER TABLE decisions ADD COLUMN IF NOT EXISTS assignee_id TEXT;
 CREATE INDEX IF NOT EXISTS decisions_world_status ON decisions (world_id, status, due_at);
+
+-- Phase H: media, public opinion, complaints
+CREATE TABLE IF NOT EXISTS complaints (
+  id BIGSERIAL PRIMARY KEY,
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  governorate_id TEXT,
+  source TEXT DEFAULT 'citizen',
+  kind TEXT,
+  text_ar TEXT NOT NULL,
+  status TEXT DEFAULT 'open',
+  created_at TIMESTAMPTZ DEFAULT now(),
+  resolved_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS complaints_world ON complaints (world_id, status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS media_posts (
+  id BIGSERIAL PRIMARY KEY,
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  outlet TEXT NOT NULL,
+  tone TEXT DEFAULT 'neutral',
+  headline_ar TEXT NOT NULL,
+  body_ar TEXT,
+  event_id BIGINT,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS media_posts_world ON media_posts (world_id, created_at DESC);

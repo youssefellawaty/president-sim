@@ -12,6 +12,7 @@ import * as diplomacy from './src/diplomacy.mjs';
 import { seedInstitution, generateInitiatives, decideInitiative } from './src/institution.mjs';
 import * as voice from './src/voice.mjs';
 import { applyDueDecisions, executeDecision, assignDecision, listDecisions } from './src/decisions.mjs';
+import { generateComplaints, generateMedia, resolveComplaint, mediaOverview } from './src/media.mjs';
 
 const app = express();
 // Schema is idempotent (CREATE TABLE IF NOT EXISTS); run it once per process so new tables exist.
@@ -227,6 +228,8 @@ app.get('/api/tick', wrap(async (req, res) => {
   const advanced = await advance(w.id);
   let decisions = null;
   try { decisions = await applyDueDecisions(w.id); } catch (e) { console.error('decisions failed', e.message); }
+  let media = null;
+  try { media = { complaints: await generateComplaints(w.id), posts: await generateMedia(w.id) }; } catch (e) { console.error('media failed', e.message); }
   let initiatives = null;
   try { initiatives = await generateInitiatives(w.id); } catch (e) { console.error('initiatives failed', e.message); }
   let backup = null;
@@ -238,7 +241,7 @@ app.get('/api/tick', wrap(async (req, res) => {
   if (await mariam.isConfigured()) {
     telegram = { ...(await mariam.dispatchNotifications(w.id, 8)), digest: await mariam.maybeDailyDigest(w.id) };
   }
-  res.json({ ok: true, advanced: advanced.steps, events: advanced.events, telegram, backup, initiatives, decisions });
+  res.json({ ok: true, advanced: advanced.steps, events: advanced.events, telegram, backup, initiatives, decisions, media });
 }));
 
 app.get('/api/cron/tick', wrap(async (req, res) => {
@@ -255,6 +258,8 @@ app.post('/api/advance', wrap(async (req, res) => {
   const r = await advance(w.id);
   let decisions = null;
   try { decisions = await applyDueDecisions(w.id); } catch (e) { console.error('decisions failed', e.message); }
+  let media = null;
+  try { media = { complaints: await generateComplaints(w.id), posts: await generateMedia(w.id) }; } catch (e) { console.error('media failed', e.message); }
   let initiatives = null;
   try { initiatives = await generateInitiatives(w.id); } catch (e) { console.error('initiatives failed', e.message); }
   let backup = null;
@@ -587,6 +592,20 @@ app.post('/api/documents/:id/sign', wrap(async (req, res) => {
   await d.query(`INSERT INTO notifications (world_id,level,title_ar,body_ar) VALUES ($1,'info',$2,$3)`,
     [w.id, 'تم التوقيع: ' + row.title_ar, 'الوثيقة موقعة ومثبتة في الملفات الرئاسية.']);
   res.json({ document: row });
+}));
+
+app.get('/api/media', wrap(async (req, res) => {
+  const w = await getWorld();
+  await generateComplaints(w.id);
+  await generateMedia(w.id);
+  res.json(await mediaOverview(w.id));
+}));
+
+app.post('/api/complaints/:id/resolve', wrap(async (req, res) => {
+  const w = await getWorld();
+  const c = await resolveComplaint(w.id, Number(req.params.id));
+  if (!c) return res.status(404).json({ error: 'not_found' });
+  res.json({ complaint: c });
 }));
 
 app.get('/api/decisions/list', wrap(async (req, res) => {

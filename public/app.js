@@ -637,6 +637,8 @@ async function renderInstitution() {
           <button class="btn" data-init="${i.id}" data-act="dismiss">تجاهل</button>
         </div>
       </div>`).join('') : '<div class="note">مفيش مبادرات معلقة دلوقتي — مريم بتراجع الموقف كل ٥ دقايق.</div>'}
+    <div class="h" style="margin-top:14px">الإعلام والشكاوى <small id="mediaCount"></small></div>
+    <div id="mediaBox" class="note">…</div>
     <div class="h" style="margin-top:14px">القرارات <small>${(d.decisions || []).length}</small></div>
     ${(d.decisions || []).length ? d.decisions.slice(0, 8).map((c) => `
       <div class="govrow" data-dec="${c.id}">
@@ -649,6 +651,7 @@ async function renderInstitution() {
         <div class="s">${f.signed_at ? '' : '<button class="btn" data-sign="' + f.id + '">توقيع</button>'}</div>
       </div>`).join('') : '<div class="note">لسه مفيش ملفات.</div>'}`;
   body.querySelectorAll('[data-off]').forEach((el) => el.addEventListener('click', () => openOfficial(el.dataset.off)));
+  loadMedia();
   body.querySelectorAll('[data-exec]').forEach((el) => el.addEventListener('click', async (ev) => {
     ev.stopPropagation();
     el.disabled = true;
@@ -672,6 +675,25 @@ async function renderInstitution() {
       renderInstitution();
     } catch (e) { el.disabled = false; }
   }));
+}
+
+async function loadMedia() {
+  const box = document.getElementById('mediaBox');
+  if (!box) return;
+  try {
+    const m = await api('/api/media');
+    const open = m.complaints.filter((c) => c.status === 'open');
+    document.getElementById('mediaCount').textContent = `${m.posts.length} خبر · ${open.length} شكوى مفتوحة`;
+    box.innerHTML = `
+      <div style="font-size:11.5px;color:var(--muted);margin-bottom:6px">رضا الشارع ${num(m.satisfaction, 0)}% · الاستقرار ${num(m.stability, 0)}%</div>
+      ${m.posts.slice(0, 4).map((p) => `<div class="govrow"><div class="g"><span>${p.headline_ar}</span><small>${p.outlet}</small></div><div class="s">${p.tone === 'hostile' ? '⚔️' : p.tone === 'critical' ? '⚠️' : p.tone === 'positive' ? '✅' : '•'}</div></div>`).join('')}
+      ${open.slice(0, 4).map((c) => `<div class="govrow"><div class="g"><span>${c.text_ar.slice(0, 90)}</span><small>${c.governorate || ''}</small></div><div class="s"><button class="btn" data-compl="${c.id}">حل</button></div></div>`).join('')}`;
+    box.querySelectorAll('[data-compl]').forEach((el) => el.addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      el.disabled = true;
+      try { await api(`/api/complaints/${el.dataset.compl}/resolve`, { method: 'POST' }); loadMedia(); } catch (e) { el.disabled = false; }
+    }));
+  } catch (e) { box.textContent = 'تعذر تحميل الإعلام.'; }
 }
 
 async function renderOfficials() {
