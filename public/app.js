@@ -379,7 +379,11 @@ function renderEgypt() {
         <div class="g"><span>${g.name_ar}</span><small>${g.governor_name || '—'} · ${num(g.population)} نسمة</small></div>
         <div class="s">${num(g.satisfaction, 0)}%</div>
       </div>`).join('')}</div>
-    <div class="note">سكان المحافظات: تقديرات CAPMAS (نوفمبر 2023). المحافظون أسماء افتراضية داخل المحاكاة.</div>`;
+    <div class="h" style="margin-top:14px">الاقتصاد القطاعي <small id="econNote"></small></div>
+    <div id="econBox" class="muted">جارٍ التحميل…</div>
+    <div class="h" style="margin-top:14px">الأمن القومي <small id="secNote"></small></div>
+    <div id="secBox" class="muted">جارٍ التحميل…</div>
+    <div class="note">سكان المحافظات: تقديرات CAPMAS (نوفمبر 2023). المحافظون أسماء افتراضية داخل المحاكاة. نِسَب القطاعات ومعدلات نموها قيم محاكاة مشتقة من هيكل الاقتصاد، مش أرقام رسمية.</div>`;
   $('#sheetBody').querySelectorAll('[data-gov]').forEach((el) => el.addEventListener('click', () => showGovernorate(el.dataset.gov)));
   $('#sheetBody').querySelectorAll('[data-cer]').forEach((b) => b.addEventListener('click', async () => {
     b.disabled = true;
@@ -390,6 +394,37 @@ function renderEgypt() {
     b.disabled = false;
   }));
   loadAgenda();
+  loadEconomy();
+  loadSecurity();
+}
+
+async function loadEconomy() {
+  const box = document.getElementById('econBox');
+  if (!box) return;
+  try {
+    const e = await api('/api/economy');
+    document.getElementById('econNote').textContent = 'نمو ' + num(e.economy?.gdp_growth, 1) + '% · تضخم ' + num(e.economy?.inflation, 1) + '%';
+    box.innerHTML = e.sectors.map((s) => `
+      <div class="govrow"><div class="g"><span>${s.name_ar}</span><small>${num(s.share_pct, 1)}% من الاقتصاد</small></div>
+      <div class="s" style="color:${Number(s.growth_pct) >= 0 ? '#6cc48b' : '#e08a72'}">${Number(s.growth_pct) >= 0 ? '+' : ''}${num(s.growth_pct, 1)}%</div></div>`).join('')
+      + `<div class="note">أسرع نمو: ${e.top_growing.map((x) => x.name_ar).join(' · ')} — الأضعف: ${e.weakest.map((x) => x.name_ar).join(' · ')}</div>`;
+  } catch (err) { box.textContent = 'تعذر تحميل الاقتصاد.'; }
+}
+
+async function loadSecurity() {
+  const box = document.getElementById('secBox');
+  if (!box) return;
+  try {
+    const s = await api('/api/security');
+    document.getElementById('secNote').textContent = 'تهديد ' + num(s.security?.threat_level, 0) + '%';
+    box.innerHTML = `
+      <div class="kv">
+        <div class="k">مستوى التهديد</div><div class="v ar">${num(s.security?.threat_level, 0)}%</div>
+        <div class="k">جاهزية القوات</div><div class="v ar">${num(s.security?.army_readiness, 0)}%</div>
+        <div class="k">أحداث أمنية (٢٤ ساعة)</div><div class="v ar">${num(s.security?.border_incidents, 0)}</div>
+      </div>
+      ${s.events.length ? s.events.slice(0, 4).map((ev) => `<div class="govrow"><div class="g"><span>${ev.title_ar}</span><small>${ev.severity}</small></div></div>`).join('') : '<div class="note">مفيش أحداث أمنية مسجلة.</div>'}`;
+  } catch (err) { box.textContent = 'تعذر تحميل الأمن.'; }
 }
 
 function showGovernorate(id) {
