@@ -127,10 +127,12 @@ export async function ensureIssues(worldId) {
     services: ['ضعف الإنارة والمياه', 18000000],
   };
   let created = 0;
+  let i = 0;
   for (const c of centers) {
     const scores = [['health', Number(c.health)], ['education', Number(c.education)], ['roads', Number(c.roads)], ['cleanliness', Number(c.cleanliness)], ['services', Number(c.services)]];
     scores.sort((a, b) => a[1] - b[1]);
-    const [kind] = scores[0];
+    // تنويع: بنختار من أضعف مؤشرين بالتبادل عشان المشكلات متبقاش كلها نفس النوع
+    const [kind] = scores[i % 2];
     const v = (await d.query('SELECT id, name_ar FROM gov_villages WHERE center_id=$1 ORDER BY id LIMIT 1 OFFSET 1', [c.id])).rows[0];
     const [text, cost] = KIND[kind];
     await d.query(
@@ -139,6 +141,7 @@ export async function ensureIssues(worldId) {
       [c.id, v ? v.id : null, kind, `${text} في ${v ? v.name_ar : c.name_ar}`,
        Number(c.population) > 400000 ? 1 : 2, Math.round(Number(c.population) * 0.08), cost]);
     created += 1;
+    i += 1;
   }
   return { created };
 }

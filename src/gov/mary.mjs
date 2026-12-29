@@ -33,7 +33,7 @@ function rules(text, ctx) {
   }
   if (/مشكل|شكاو|مواطن|عاجل/.test(t)) {
     if (!issues.length) return 'مفيش مشكلات مفتوحة دلوقتي.';
-    return `أهم ${issues.length} مشكلة: ${issues.map((i) => `${i.text_ar} (${i.center})`).join(' · ')}.`;
+    return `أهم المشكلات دلوقتي: ${issues.map((i) => `${i.text_ar} (${i.center})`).join(' · ')}.`;
   }
   if (/مركز|مراكز|دسوق|قلين|بيلا|الحامول|فوه|مطوبس|البرلس|الرياض|كفر الشيخ|سيدي سالم/.test(t)) {
     const named = centers.find((c) => t.includes(c.name_ar));
