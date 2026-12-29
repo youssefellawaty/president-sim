@@ -44,6 +44,14 @@ function renderHome() {
       <div><span class="k">مصروف</span><span class="v">${egp(st.budget_spent)}</span></div>
       <div><span class="k">متاح</span><span class="v">${egp(st.budget_total - st.budget_spent)}</span></div>
     </div>
+    <div class="h">وقت اللعبة <small>اليوم ${nf(st.day)} · سرعة ${st.speed === 0 ? 'موقوف' : st.speed + '×'}</small></div>
+    <div class="card" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+      <button class="btn ${st.speed === 0 ? 'gold' : ''}" data-speed="0">⏸ إيقاف</button>
+      <button class="btn ${st.speed === 1 ? 'gold' : ''}" data-speed="1">١×</button>
+      <button class="btn ${st.speed === 4 ? 'gold' : ''}" data-speed="4">٤×</button>
+      <button class="btn ${st.speed === 24 ? 'gold' : ''}" data-speed="24">٢٤×</button>
+      <span class="muted" style="font-size:10px">كل ١٢ ساعة لعب = يوم — المشروعات بتتقدم لوحدها</span>
+    </div>
     <div class="h">مؤشرات المحافظة <small>تتحرك مع قراراتك</small></div>
     <div class="kpis">
       ${kpi('الخدمات', st.services)}${kpi('الطرق', st.roads)}${kpi('التعليم', st.education)}
@@ -69,6 +77,11 @@ function renderHome() {
     <button class="btn gold" style="width:100%;margin-top:6px" id="goProjects">مركز التحكم · ابدأ مشروع</button>
     <div class="note">الخريطة والحدود الإدارية مبنية على بيانات مفتوحة (geoBoundaries/CAPMAS 2020 وOpenStreetMap) — مش خريطة مساحية رسمية. الأعداد السكانية تقديرية للعب.</div>`;
   $('#goProjects').addEventListener('click', () => setTab('projects'));
+  document.querySelectorAll('[data-speed]').forEach((b) => b.addEventListener('click', async () => {
+    b.disabled = true;
+    await api('/api/gov/speed', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ speed: Number(b.dataset.speed) }) });
+    await loadHome(); render();
+  }));
   document.querySelectorAll('[data-issue]').forEach((el) => el.addEventListener('click', () => openIssue(el.dataset.issue)));
 }
 
@@ -103,8 +116,12 @@ async function drawMap() {
     map.addSource('villages', { type: 'geojson', data: { type: 'FeatureCollection', features: villages.filter((v) => v.lat).map((v) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [v.lon, v.lat] }, properties: { name: v.name_ar } })) } });
     map.addLayer({ id: 'villages', type: 'circle', source: 'villages', paint: { 'circle-radius': 3, 'circle-color': '#9db4d8', 'circle-opacity': .8 } });
     const proj = S.home.projects.filter((p) => p.lat && p.lon);
-    map.addSource('projects', { type: 'geojson', data: { type: 'FeatureCollection', features: proj.map((p) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [Number(p.lon), Number(p.lat)] }, properties: { name: p.name_ar } })) } });
-    map.addLayer({ id: 'projects', type: 'circle', source: 'projects', paint: { 'circle-radius': 7, 'circle-color': '#c9a227', 'circle-stroke-width': 2, 'circle-stroke-color': '#0a0f1a' } });
+    map.addSource('projects', { type: 'geojson', data: { type: 'FeatureCollection', features: proj.map((p) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [Number(p.lon), Number(p.lat)] }, properties: { name: p.name_ar, stage: p.stage } })) } });
+    map.addLayer({ id: 'projects', type: 'circle', source: 'projects', paint: {
+      'circle-radius': 8,
+      'circle-color': ['match', ['get', 'stage'],
+        'site_prep', '#8b93a8', 'construction', '#d98324', 'finishing', '#3d6fb5', 'ready', '#e6cf8b', 'done', '#3f8f5f', '#8b93a8'],
+      'circle-stroke-width': 2, 'circle-stroke-color': '#0a0f1a' } });
     map.on('click', 'markaz-fill', (e) => openCenter(e.features[0].properties.id));
     map.on('click', 'projects', (e) => { e.originalEvent.stopPropagation(); });
     map.getCanvas().style.cursor = 'pointer';
@@ -122,11 +139,19 @@ async function renderProjects() {
         <div class="row">
           <div class="g"><b>${p.name_ar}</b>
             <small>${p.center}${p.village ? ' · ' + p.village : ''} · ${SECTORS[p.sector] || p.sector} · ${egp(p.allocated)} · ${nf(p.jobs)} وظيفة</small>
-            <div class="bar"><i style="width:${Math.max(2, Number(p.progress))}%"></i></div></div>
-          <div class="s"><span class="stage">${STAGES[p.stage] || p.stage}</span></div>
+            <div class="bar"><i style="width:${Math.max(2, Number(p.progress))}%"></i></div>
+            <small>${STAGES[p.stage] || p.stage} · ${nf(p.progress, 0)}%</small></div>
+          <div class="s">${p.status === 'ready' ? `<button class="btn gold" data-open="${p.id}">افتتاح</button>` : p.status === 'done' ? '✅' : `<span class="stage">${STAGES[p.stage] || p.stage}</span>`}</div>
         </div>`).join('') : '<div class="muted">مفيش مشروعات بعد.</div>'}
     </div>`;
   $('#newProj').addEventListener('click', newProjectFlow);
+  document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', async () => {
+    b.disabled = true;
+    try {
+      await api(`/api/gov/projects/${b.dataset.open}/open`, { method: 'POST' });
+      await loadHome(); await renderProjects();
+    } catch (e) { b.disabled = false; alert('مش جاهز للافتتاح بعد'); }
+  }));
 }
 
 async function renderBudget() {
@@ -297,4 +322,13 @@ async function render() {
 
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
 document.getElementById('sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') closeSheet(); });
-render().catch((e) => { $('#screen').innerHTML = '<div class="muted">تعذر التحميل: ' + e.message + '</div>'; });
+// ساعة اللعبة: كل ٣٠ ثانية بنسأل السيرفر يقدّم المشروعات
+async function gameTick() {
+  try {
+    const r = await api('/api/gov/tick', { method: 'POST' });
+    if (r && (r.projects || r.ready)) { await loadHome(); render(); }
+    else if (r && r.day) { $('#dayLabel').textContent = 'اليوم ' + nf(r.day); }
+  } catch (e) { /* offline */ }
+}
+setInterval(gameTick, 30000);
+render().then(() => setTimeout(gameTick, 1500)).catch((e) => { $('#screen').innerHTML = '<div class="muted">تعذر التحميل: ' + e.message + '</div>'; });

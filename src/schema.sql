@@ -566,3 +566,8 @@ CREATE TABLE IF NOT EXISTS gov_issues (
   resolved_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS gov_issues_status ON gov_issues (status, priority);
+
+-- GOVERNOR: وقت اللعبة وتسريعها
+ALTER TABLE gov_state ADD COLUMN IF NOT EXISTS speed NUMERIC DEFAULT 1;
+ALTER TABLE gov_state ADD COLUMN IF NOT EXISTS last_tick_at TIMESTAMPTZ DEFAULT now();
+ALTER TABLE gov_state ADD COLUMN IF NOT EXISTS game_minutes NUMERIC DEFAULT 0;

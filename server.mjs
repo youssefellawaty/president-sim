@@ -16,6 +16,7 @@ import { generateComplaints, generateMedia, resolveComplaint, mediaOverview } fr
 import { diplomaticAct, countryDiplomacy } from './src/diplomacy.mjs';
 import { seedSectors, driftEconomy, economyOverview, securityOverview } from './src/economy.mjs';
 import { govHome, createProject, centerDetail, listProjects, govBudget, govIssues, resolveIssue } from './src/gov/api.mjs';
+import { tickGovernorate, setSpeed, openProject } from './src/gov/engine.mjs';
 
 const app = express();
 // Schema is idempotent (CREATE TABLE IF NOT EXISTS); run it once per process so new tables exist.
@@ -724,6 +725,24 @@ app.post('/api/voice/call', wrap(async (req, res) => {
 }));
 
 // ── GOVERNOR: محافظة كفر الشيخ ─────────────────────────────────────────────
+app.post('/api/gov/tick', wrap(async (req, res) => {
+  const w = await getWorld();
+  res.json(await tickGovernorate(w.id));
+}));
+
+app.post('/api/gov/speed', wrap(async (req, res) => {
+  const w = await getWorld();
+  const v = await setSpeed(w.id, (req.body || {}).speed);
+  res.json({ speed: v });
+}));
+
+app.post('/api/gov/projects/:id/open', wrap(async (req, res) => {
+  const w = await getWorld();
+  const r = await openProject(w.id, Number(req.params.id));
+  if (r.error) return res.status(400).json(r);
+  res.json(r);
+}));
+
 app.get('/api/gov/home', wrap(async (req, res) => {
   const w = await getWorld();
   res.json(await govHome(w.id));

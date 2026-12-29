@@ -28,7 +28,7 @@ export async function govHome(worldId) {
       services: num(st.services), roads: num(st.roads), education: num(st.education), health: num(st.health),
       jobs: num(st.jobs), economy: num(st.economy), satisfaction: num(st.satisfaction),
       cleanliness: num(st.cleanliness), budget_efficiency: num(st.budget_efficiency), balance: num(st.balance),
-      day: st.day || 1,
+      day: st.day || 1, speed: Number(st.speed || 1),
     },
     centers, projects, issues,
     totals: {
