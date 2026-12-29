@@ -89,7 +89,15 @@ app.post('/api/gate', async (req, res) => {
   res.json({ ok: true });
 });
 
-app.use(express.static(path.resolve('public'), { maxAge: '1h', index: 'index.html' }));
+// ملفات الواجهة تتحدث فورًا بعد أي نشر (كانت بتتخزن ساعة فتظهر نسخة قديمة على الموبايل).
+app.use(express.static(path.resolve('public'), {
+  index: 'index.html',
+  etag: true,
+  setHeaders: (res, filePath) => {
+    if (/\.(html|js|css|webmanifest)$/.test(filePath)) res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+    else res.setHeader('Cache-Control', 'public, max-age=3600');
+  },
+}));
 
 const CAIRO = 'Africa/Cairo';
 const wrap = (fn) => (req, res) => fn(req, res).catch((e) => {
