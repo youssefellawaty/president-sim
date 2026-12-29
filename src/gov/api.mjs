@@ -14,7 +14,7 @@ export async function govHome(worldId) {
             (SELECT count(*)::int FROM gov_villages v WHERE v.center_id=c.id) AS villages,
             (SELECT count(*)::int FROM gov_projects p WHERE p.center_id=c.id AND p.status='running') AS running,
             (SELECT count(*)::int FROM gov_issues i WHERE i.center_id=c.id AND i.status='open') AS issues
-     FROM gov_centers c ORDER BY c.population DESC`, [worldId])).rows;
+     FROM gov_centers c ORDER BY c.population DESC`)).rows;
   const projects = (await d.query(
     `SELECT p.*, c.name_ar AS center FROM gov_projects p JOIN gov_centers c ON c.id=p.center_id
      WHERE p.status IN ('approved','running') ORDER BY p.created_at DESC LIMIT 12`)).rows;
