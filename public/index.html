@@ -3,74 +3,41 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
-<meta name="theme-color" content="#070d1a" />
-<title>PRESIDENT — محاكاة عالم الرئيس</title>
+<meta name="theme-color" content="#0a0d18" />
+<title>GOVERNOR — محافظ كفر الشيخ</title>
 <link rel="stylesheet" href="/vendor/maplibre-gl.css" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet" />
-<link rel="manifest" href="/manifest.webmanifest" />
-<link rel="apple-touch-icon" href="/icons/apple-touch-180.png" />
-<meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-<link rel="stylesheet" href="/style.css" />
+<link rel="stylesheet" href="/gov.css" />
 </head>
 <body>
 <div id="app">
   <header class="topbar">
     <div class="brand">
-      <div class="seal">ج.م.ع</div>
+      <div class="seal">ك.ش</div>
       <div class="brand-text">
-        <div class="republic">جمهورية مصر العربية</div>
-        <div class="office">مكتب رئيس الجمهورية</div>
+        <div class="republic">محافظة كفر الشيخ</div>
+        <div class="office">مكتب المحافظ</div>
       </div>
     </div>
     <div class="clockbox">
-      <div id="clock" class="clock">--:--:--</div>
-      <div id="date" class="dateline">—</div>
+      <div class="clock" id="dayLabel">اليوم ١</div>
+      <div class="dateline" id="budgetLabel">—</div>
     </div>
-    <div class="statuspill" id="worldStatus"><span class="dot"></span><span id="worldStatusText">جارٍ التحميل</span></div>
   </header>
 
-  <div class="economy-strip" id="econStrip"></div>
+  <main id="screen" class="screen"></main>
 
-  <main class="mapwrap">
-    <div id="map"></div>
-    <div class="map-tools">
-      <button class="tool" id="btnEgypt" title="الانتقال إلى مصر">مصر</button>
-      <button class="tool" id="btnWorld" title="العالم">العالم</button>
-      <button class="tool" id="btnGov" title="المحافظات">المحافظات</button>
-    </div>
-    <div class="legend" id="legend">
-      <span><i class="sw" style="background:#3f8f5f"></i>تحالف</span>
-      <span><i class="sw" style="background:#c9a227"></i>تعاون</span>
-      <span><i class="sw" style="background:#b8563f"></i>توتر</span>
-    </div>
-  </main>
-
-  <section class="sheet" id="sheet">
-    <div class="sheet-handle" id="sheetHandle"><span></span></div>
-    <nav class="sheet-tabs">
-      <button class="tab active" data-tab="country">الدولة</button>
-      <button class="tab" data-tab="egypt">مصر</button>
-      <button class="tab" data-tab="gov">الحكومة</button>
-      <button class="tab" data-tab="events">الأحداث</button>
-      <button class="tab" data-tab="assistant">المساعد</button>
-    </nav>
-    <div class="sheet-body" id="sheetBody"></div>
-  </section>
+  <nav class="tabs" id="tabs">
+    <button class="tab active" data-tab="home">الرئيسية</button>
+    <button class="tab" data-tab="map">الخريطة</button>
+    <button class="tab" data-tab="projects">المشروعات</button>
+    <button class="tab" data-tab="budget">الميزانية</button>
+    <button class="tab" data-tab="more">المزيد</button>
+  </nav>
 </div>
-
-<div class="modal-backdrop" id="absenceModal" hidden>
-  <div class="modal">
-    <h2>تقرير فترة الغياب</h2>
-    <div id="absenceBody" class="absence-body">—</div>
-    <button class="btn gold" id="absenceClose">إغلاق</button>
-  </div>
-</div>
-
+<div id="sheet" class="sheet hidden"><div class="sheet-card" id="sheetCard"></div></div>
 <script src="/vendor/maplibre-gl.js"></script>
-<script src="/app.js"></script>
-<script>if ("serviceWorker" in navigator) { window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {})); }</script>
+<script src="/gov.js"></script>
 </body>
 </html>
-<!-- build trigger 1 -->

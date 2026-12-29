@@ -471,3 +471,98 @@ CREATE TABLE IF NOT EXISTS security_state (
   last_incident_at TIMESTAMPTZ,
   updated_at TIMESTAMPTZ
 );
+
+-- ===== GOVERNOR: محافظة كفر الشيخ =====
+CREATE TABLE IF NOT EXISTS gov_centers (
+  id TEXT PRIMARY KEY,
+  name_ar TEXT NOT NULL,
+  name_en TEXT,
+  population INTEGER,
+  services NUMERIC DEFAULT 55,
+  roads NUMERIC DEFAULT 55,
+  education NUMERIC DEFAULT 55,
+  health NUMERIC DEFAULT 55,
+  cleanliness NUMERIC DEFAULT 55,
+  jobs NUMERIC DEFAULT 45,
+  updated_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS gov_villages (
+  id BIGSERIAL PRIMARY KEY,
+  center_id TEXT NOT NULL REFERENCES gov_centers(id) ON DELETE CASCADE,
+  name_ar TEXT NOT NULL,
+  name_en TEXT,
+  lat NUMERIC,
+  lon NUMERIC,
+  kind TEXT,
+  population INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS gov_villages_center ON gov_villages (center_id);
+
+CREATE TABLE IF NOT EXISTS gov_state (
+  world_id INTEGER PRIMARY KEY REFERENCES worlds(id) ON DELETE CASCADE,
+  budget_total NUMERIC DEFAULT 4200000000,
+  budget_spent NUMERIC DEFAULT 0,
+  revenue NUMERIC DEFAULT 0,
+  services NUMERIC DEFAULT 55,
+  roads NUMERIC DEFAULT 55,
+  education NUMERIC DEFAULT 55,
+  health NUMERIC DEFAULT 55,
+  jobs NUMERIC DEFAULT 45,
+  economy NUMERIC DEFAULT 50,
+  satisfaction NUMERIC DEFAULT 60,
+  cleanliness NUMERIC DEFAULT 55,
+  budget_efficiency NUMERIC DEFAULT 70,
+  balance NUMERIC DEFAULT 60,
+  governor_name TEXT DEFAULT 'المحافظ',
+  day INTEGER DEFAULT 1,
+  updated_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS gov_officials (
+  id BIGSERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
+  role_ar TEXT NOT NULL,
+  scope TEXT,
+  center_id TEXT,
+  performance NUMERIC DEFAULT 65,
+  tasks JSONB DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS gov_projects (
+  id BIGSERIAL PRIMARY KEY,
+  center_id TEXT NOT NULL,
+  village_id BIGINT,
+  sector TEXT NOT NULL,
+  type_id TEXT NOT NULL,
+  name_ar TEXT NOT NULL,
+  cost NUMERIC NOT NULL,
+  allocated NUMERIC DEFAULT 0,
+  duration_days INTEGER DEFAULT 90,
+  progress NUMERIC DEFAULT 0,
+  stage TEXT DEFAULT 'planned',
+  jobs INTEGER DEFAULT 0,
+  lat NUMERIC,
+  lon NUMERIC,
+  status TEXT DEFAULT 'approved',
+  started_at TIMESTAMPTZ,
+  due_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS gov_projects_center ON gov_projects (center_id, status);
+
+CREATE TABLE IF NOT EXISTS gov_issues (
+  id BIGSERIAL PRIMARY KEY,
+  center_id TEXT NOT NULL,
+  village_id BIGINT,
+  kind TEXT,
+  text_ar TEXT NOT NULL,
+  priority INTEGER DEFAULT 2,
+  beneficiaries INTEGER DEFAULT 0,
+  cost NUMERIC,
+  status TEXT DEFAULT 'open',
+  created_at TIMESTAMPTZ DEFAULT now(),
+  resolved_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS gov_issues_status ON gov_issues (status, priority);

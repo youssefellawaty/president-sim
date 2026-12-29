@@ -15,6 +15,7 @@ import { applyDueDecisions, executeDecision, assignDecision, listDecisions } fro
 import { generateComplaints, generateMedia, resolveComplaint, mediaOverview } from './src/media.mjs';
 import { diplomaticAct, countryDiplomacy } from './src/diplomacy.mjs';
 import { seedSectors, driftEconomy, economyOverview, securityOverview } from './src/economy.mjs';
+import { govHome, createProject, centerDetail, listProjects, govBudget, govIssues, resolveIssue } from './src/gov/api.mjs';
 
 const app = express();
 // Schema is idempotent (CREATE TABLE IF NOT EXISTS); run it once per process so new tables exist.
@@ -720,6 +721,48 @@ app.post('/api/voice/call', wrap(async (req, res) => {
     return res.json({ ok: true });
   }
   res.status(400).json({ error: 'unknown action' });
+}));
+
+// ── GOVERNOR: محافظة كفر الشيخ ─────────────────────────────────────────────
+app.get('/api/gov/home', wrap(async (req, res) => {
+  const w = await getWorld();
+  res.json(await govHome(w.id));
+}));
+
+app.get('/api/gov/centers/:id', wrap(async (req, res) => {
+  const w = await getWorld();
+  const r = await centerDetail(w.id, req.params.id);
+  if (r.error) return res.status(404).json(r);
+  res.json(r);
+}));
+
+app.get('/api/gov/projects', wrap(async (req, res) => {
+  const w = await getWorld();
+  res.json({ projects: await listProjects(w.id) });
+}));
+
+app.post('/api/gov/projects', wrap(async (req, res) => {
+  const w = await getWorld();
+  const r = await createProject(w.id, req.body || {});
+  if (r.error) return res.status(400).json(r);
+  res.json(r);
+}));
+
+app.get('/api/gov/budget', wrap(async (req, res) => {
+  const w = await getWorld();
+  res.json(await govBudget(w.id));
+}));
+
+app.get('/api/gov/issues', wrap(async (req, res) => {
+  const w = await getWorld();
+  res.json({ issues: await govIssues(w.id) });
+}));
+
+app.post('/api/gov/issues/:id/resolve', wrap(async (req, res) => {
+  const w = await getWorld();
+  const r = await resolveIssue(w.id, Number(req.params.id));
+  if (!r) return res.status(404).json({ error: 'not_found' });
+  res.json({ issue: r });
 }));
 
 const port = process.env.PORT || 3000;
