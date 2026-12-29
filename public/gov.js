@@ -255,8 +255,42 @@ async function openOfficial(id) {
 }
 
 async function renderMary() {
-  $('#screen').innerHTML = `<div class="h">مريم — السكرتيرة التنفيذية</div>
-    <div class="card"><div class="muted">مريم هتتربط ببيانات المحافظة في المرحلة السابعة. دلوقتي بتقدر تسألها في تاب المساعد في نسخة الرئيس القديمة؟ لأ — ده مش هيحصل. المكالمة والصوت هيتنقلوا هنا في المرحلة ٧.</div></div>`;
+  $('#screen').innerHTML = `
+    <div class="h">مريم — السكرتيرة التنفيذية</div>
+    <div class="card" id="maryChat" style="max-height:54vh;overflow-y:auto;min-height:180px"></div>
+    <div style="display:flex;gap:6px">
+      <input class="field" id="maryText" placeholder="اسأل مريم عن الميزانية أو المشروعات أو المشكلات…" style="margin:0" />
+      <button class="btn gold" id="marySend">إرسال</button>
+    </div>
+    <div class="note">مريم بتقرا الميزانية والمشروعات والمشكلات والمراكز والمسؤولين والاجتماعات من بيانات اللعبة نفسها.</div>`;
+  const box = $('#maryChat');
+  const push = (role, text) => {
+    const d = document.createElement('div');
+    d.className = 'row';
+    d.innerHTML = `<div class="g"><b>${role === 'user' ? 'أنت' : 'مريم'}</b><small style="font-size:11.5px;color:var(--text);line-height:1.8">${text}</small></div>`;
+    box.appendChild(d);
+    box.scrollTop = box.scrollHeight;
+  };
+  const { messages } = await api('/api/gov/mary/history');
+  if (messages.length) messages.forEach((m) => push(m.role, m.text_ar));
+  else push('assistant', 'تحت أمرك يا سيادة المحافظ. أقدر أقولك الميزانية، المشروعات المتأخرة، أهم المشكلات، أو حالة أي مركز.');
+  const send = async () => {
+    const t = $('#maryText').value.trim();
+    if (!t) return;
+    $('#maryText').value = '';
+    push('user', t);
+    const typing = document.createElement('div');
+    typing.className = 'row';
+    typing.innerHTML = '<div class="g"><small class="muted">مريم بتكتب…</small></div>';
+    box.appendChild(typing);
+    try {
+      const r = await api('/api/gov/mary/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: t }) });
+      typing.remove();
+      push('assistant', r.text);
+    } catch (e) { typing.remove(); push('assistant', 'تعذر الرد: ' + e.message); }
+  };
+  $('#marySend').addEventListener('click', send);
+  $('#maryText').addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
 }
 
 function renderAbout() {
