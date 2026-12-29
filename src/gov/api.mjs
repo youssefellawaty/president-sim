@@ -1,6 +1,6 @@
 // واجهة GOVERNOR: كل رقم هنا من قاعدة البيانات أو من كتالوج المشروعات.
 import { db } from '../db.mjs';
-import { seedGovernorate, ensureIssues, PROJECT_TYPES } from './seed.mjs';
+import { seedGovernorate, ensureIssues, seedOfficials, PROJECT_TYPES } from './seed.mjs';
 
 const num = (v) => (v == null ? 0 : Number(v));
 
@@ -8,6 +8,7 @@ export async function govHome(worldId) {
   const d = await db();
   await seedGovernorate(worldId);
   await ensureIssues(worldId);
+  await seedOfficials(worldId);
   const st = (await d.query('SELECT * FROM gov_state WHERE world_id=$1', [worldId])).rows[0] || {};
   const centers = (await d.query(
     `SELECT c.id, c.name_ar, c.population, c.services, c.roads, c.education, c.health, c.cleanliness,
@@ -114,4 +115,35 @@ export async function resolveIssue(worldId, id) {
   await d.query(`UPDATE gov_state SET ${bump} = LEAST(100, ${bump} + 1), satisfaction = LEAST(100, satisfaction + 0.5), updated_at=now() WHERE world_id=$1`, [worldId]);
   await d.query('UPDATE gov_centers SET updated_at=now() WHERE id=$1', [i.center_id]);
   return i;
+}
+
+export async function govOfficials(worldId) {
+  const d = await db();
+  const rows = (await d.query(
+    `SELECT o.*, c.name_ar AS center FROM gov_officials o LEFT JOIN gov_centers c ON c.id=o.center_id
+     ORDER BY CASE o.scope WHEN 'governorate' THEN 0 WHEN 'center' THEN 2 ELSE 1 END, o.performance DESC`)).rows;
+  return rows;
+}
+
+export async function assignTask(worldId, id, text) {
+  const d = await db();
+  const o = (await d.query('SELECT * FROM gov_officials WHERE id=$1', [id])).rows[0];
+  if (!o) return null;
+  const tasks = Array.isArray(o.tasks) ? o.tasks : [];
+  tasks.unshift({ at: new Date().toISOString(), text, status: 'open' });
+  await d.query('UPDATE gov_officials SET tasks=$2::jsonb WHERE id=$1', [id, JSON.stringify(tasks.slice(0, 20))]);
+  return { ...o, tasks };
+}
+
+export async function completeTask(worldId, id, index) {
+  const d = await db();
+  const o = (await d.query('SELECT * FROM gov_officials WHERE id=$1', [id])).rows[0];
+  if (!o) return null;
+  const tasks = Array.isArray(o.tasks) ? o.tasks : [];
+  if (!tasks[index]) return null;
+  tasks[index].status = 'done';
+  tasks[index].done_at = new Date().toISOString();
+  const perf = Math.min(100, Number(o.performance) + 1.5);
+  await d.query('UPDATE gov_officials SET tasks=$2::jsonb, performance=$3 WHERE id=$1', [id, JSON.stringify(tasks), perf]);
+  return { ...o, tasks, performance: perf };
 }

@@ -50,7 +50,7 @@ function renderHome() {
       <button class="btn ${st.speed === 1 ? 'gold' : ''}" data-speed="1">١×</button>
       <button class="btn ${st.speed === 4 ? 'gold' : ''}" data-speed="4">٤×</button>
       <button class="btn ${st.speed === 24 ? 'gold' : ''}" data-speed="24">٢٤×</button>
-      <span class="muted" style="font-size:10px">كل ١٢ ساعة لعب = يوم — المشروعات بتتقدم لوحدها</span>
+      <span class="muted" style="font-size:10px">كل دقيقة حقيقية = يوم في اللعبة عند ١× — المشروعات بتتقدم لوحدها</span>
     </div>
     <div class="h">مؤشرات المحافظة <small>تتحرك مع قراراتك</small></div>
     <div class="kpis">
@@ -179,6 +179,7 @@ async function renderMore() {
     <div class="card">
       <div class="row" data-more="issues"><div class="g"><b>المشكلات والمواطنون</b><small>طلبات المناطق والقرى</small></div><div class="s">›</div></div>
       <div class="row" data-more="centers"><div class="g"><b>المراكز العشرة</b><small>مؤشرات كل مركز</small></div><div class="s">›</div></div>
+      <div class="row" data-more="officials"><div class="g"><b>المسؤولون</b><small>السكرتير العام ورؤساء المراكز والقطاعات</small></div><div class="s">›</div></div>
       <div class="row" data-more="mary"><div class="g"><b>مريم</b><small>السكرتيرة التنفيذية</small></div><div class="s">›</div></div>
       <div class="row" data-more="about"><div class="g"><b>عن اللعبة</b><small>مصادر البيانات</small></div><div class="s">›</div></div>
     </div>`;
@@ -186,6 +187,7 @@ async function renderMore() {
     const m = el.dataset.more;
     if (m === 'issues') renderIssues();
     if (m === 'centers') renderCenters();
+    if (m === 'officials') renderOfficials();
     if (m === 'mary') renderMary();
     if (m === 'about') renderAbout();
   }));
@@ -211,6 +213,43 @@ function renderCenters() {
         <small>${nf(c.villages)} قرية · ${nf(c.population)} نسمة · خدمات ${nf(c.services, 0)}% · ${nf(c.issues)} مشكلة</small></div>
       <div class="s">›</div></div>`).join('')}</div>`;
   document.querySelectorAll('[data-center]').forEach((el) => el.addEventListener('click', () => openCenter(el.dataset.center)));
+}
+
+async function renderOfficials() {
+  const { officials } = await api('/api/gov/officials');
+  $('#screen').innerHTML = `<div class="h">المسؤولون <small>${officials.length}</small></div>
+    <div class="card">${officials.map((o) => `
+      <div class="row" data-off="${o.id}"><div class="g"><b>${o.name}</b>
+        <small>${o.role_ar}${o.center ? ' · ' + o.center : ''} · ${(o.tasks || []).filter((t) => t.status === 'open').length} مهمة مفتوحة</small></div>
+      <div class="s">${nf(o.performance, 0)}%</div></div>`).join('')}</div>`;
+  document.querySelectorAll('[data-off]').forEach((el) => el.addEventListener('click', () => openOfficial(el.dataset.off)));
+}
+
+async function openOfficial(id) {
+  const { officials } = await api('/api/gov/officials');
+  const o = officials.find((x) => String(x.id) === String(id));
+  if (!o) return;
+  const tasks = Array.isArray(o.tasks) ? o.tasks : [];
+  sheet(`<div class="h">${o.name} <small>${nf(o.performance, 0)}%</small></div>
+    <div class="muted">${o.role_ar}${o.center ? ' · ' + o.center : ''}</div>
+    <div class="h" style="margin-top:10px">تكليف بمهمة</div>
+    <input class="field" id="taskText" placeholder="مثال: تقرير عن وحدات الصحة في المركز" />
+    <button class="btn gold" style="width:100%" id="taskGo">تكليف</button>
+    <div class="h" style="margin-top:12px">المهام <small>${tasks.length}</small></div>
+    ${tasks.length ? tasks.map((t, i) => `<div class="row"><div class="g"><b>${t.text}</b><small>${t.status === 'done' ? 'تم ✅' : 'مفتوحة'}</small></div>
+      <div class="s">${t.status === 'done' ? '' : `<button class="btn" data-task="${i}">تم</button>`}</div></div>`).join('') : '<div class="muted">مفيش مهام بعد.</div>'}
+    <button class="btn" style="width:100%;margin-top:8px" id="closeSheet">إغلاق</button>`);
+  $('#closeSheet').addEventListener('click', closeSheet);
+  $('#taskGo').addEventListener('click', async () => {
+    const t = $('#taskText').value.trim();
+    if (!t) return;
+    await api(`/api/gov/officials/${o.id}/task`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: t }) });
+    openOfficial(o.id);
+  });
+  document.querySelectorAll('[data-task]').forEach((b) => b.addEventListener('click', async () => {
+    await api(`/api/gov/officials/${o.id}/task/${b.dataset.task}/done`, { method: 'POST' });
+    openOfficial(o.id);
+  }));
 }
 
 async function renderMary() {

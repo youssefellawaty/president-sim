@@ -142,3 +142,31 @@ export async function ensureIssues(worldId) {
   }
   return { created };
 }
+
+// المسؤولون: السكرتير العام + رؤساء المراكز + مسؤولو القطاعات (أسماء خيالية).
+const OFFICIALS = [
+  { name: 'محمود الشرقاوي', role: 'السكرتير العام للمحافظة', scope: 'governorate', perf: 72 },
+  { name: 'هشام الديب', role: 'مسؤول التخطيط والمتابعة', scope: 'planning', perf: 68 },
+  { name: 'سامية عبد الله', role: 'وكيل وزارة الصحة', scope: 'health', perf: 64 },
+  { name: 'أيمن فتحي', role: 'وكيل وزارة التربية والتعليم', scope: 'education', perf: 61 },
+  { name: 'رجب السيد', role: 'مدير مديرية الطرق والنقل', scope: 'roads', perf: 58 },
+  { name: 'نادية القصبي', role: 'مسؤول الاستثمار والمشروعات', scope: 'investment', perf: 70 },
+  { name: 'عصام حجازي', role: 'مسؤول النظافة والبيئة', scope: 'cleanliness', perf: 55 },
+];
+
+export async function seedOfficials(worldId) {
+  const d = await db();
+  const have = (await d.query('SELECT count(*)::int AS n FROM gov_officials')).rows[0].n;
+  if (have > 0) return { created: 0 };
+  for (const o of OFFICIALS) {
+    await d.query('INSERT INTO gov_officials (name,role_ar,scope,performance) VALUES ($1,$2,$3,$4)', [o.name, o.role, o.scope, o.perf]);
+  }
+  const centers = (await d.query('SELECT id, name_ar FROM gov_centers ORDER BY population DESC')).rows;
+  let i = 0;
+  for (const c of centers) {
+    await d.query('INSERT INTO gov_officials (name,role_ar,scope,center_id,performance) VALUES ($1,$2,$3,$4,$5)',
+      [`رئيس مركز ${c.name_ar}`, `رئيس مركز ${c.name_ar}`, 'center', c.id, 62 + (i % 5) * 3]);
+    i += 1;
+  }
+  return { created: OFFICIALS.length + centers.length };
+}
