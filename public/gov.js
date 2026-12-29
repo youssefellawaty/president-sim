@@ -180,6 +180,7 @@ async function renderMore() {
       <div class="row" data-more="issues"><div class="g"><b>المشكلات والمواطنون</b><small>طلبات المناطق والقرى</small></div><div class="s">›</div></div>
       <div class="row" data-more="centers"><div class="g"><b>المراكز العشرة</b><small>مؤشرات كل مركز</small></div><div class="s">›</div></div>
       <div class="row" data-more="officials"><div class="g"><b>المسؤولون</b><small>السكرتير العام ورؤساء المراكز والقطاعات</small></div><div class="s">›</div></div>
+      <div class="row" data-more="meetings"><div class="g"><b>الاجتماعات والقرارات</b><small>أجندة مريم ومقترحاتها</small></div><div class="s">›</div></div>
       <div class="row" data-more="mary"><div class="g"><b>مريم</b><small>السكرتيرة التنفيذية</small></div><div class="s">›</div></div>
       <div class="row" data-more="about"><div class="g"><b>عن اللعبة</b><small>مصادر البيانات</small></div><div class="s">›</div></div>
     </div>`;
@@ -188,6 +189,7 @@ async function renderMore() {
     if (m === 'issues') renderIssues();
     if (m === 'centers') renderCenters();
     if (m === 'officials') renderOfficials();
+    if (m === 'meetings') renderMeetings();
     if (m === 'mary') renderMary();
     if (m === 'about') renderAbout();
   }));

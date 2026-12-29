@@ -571,3 +571,28 @@ CREATE INDEX IF NOT EXISTS gov_issues_status ON gov_issues (status, priority);
 ALTER TABLE gov_state ADD COLUMN IF NOT EXISTS speed NUMERIC DEFAULT 1;
 ALTER TABLE gov_state ADD COLUMN IF NOT EXISTS last_tick_at TIMESTAMPTZ DEFAULT now();
 ALTER TABLE gov_state ADD COLUMN IF NOT EXISTS game_minutes NUMERIC DEFAULT 0;
+
+-- GOVERNOR: الاجتماعات والقرارات
+CREATE TABLE IF NOT EXISTS gov_meetings (
+  id BIGSERIAL PRIMARY KEY,
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  title_ar TEXT NOT NULL,
+  topic_ar TEXT,
+  official_id BIGINT,
+  kind TEXT DEFAULT 'routine',
+  status TEXT DEFAULT 'proposed',
+  decision_ar TEXT,
+  created_at TIMESTAMPTZ DEFAULT now(),
+  decided_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS gov_meetings_status ON gov_meetings (status, created_at DESC);
+
+-- GOVERNOR: محادثة مريم
+CREATE TABLE IF NOT EXISTS gov_chat (
+  id BIGSERIAL PRIMARY KEY,
+  world_id INTEGER NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  text_ar TEXT NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS gov_chat_world ON gov_chat (world_id, created_at DESC);

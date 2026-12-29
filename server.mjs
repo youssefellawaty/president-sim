@@ -17,6 +17,8 @@ import { diplomaticAct, countryDiplomacy } from './src/diplomacy.mjs';
 import { seedSectors, driftEconomy, economyOverview, securityOverview } from './src/economy.mjs';
 import { govHome, createProject, centerDetail, listProjects, govBudget, govIssues, resolveIssue, govOfficials, assignTask, completeTask } from './src/gov/api.mjs';
 import { tickGovernorate, setSpeed, openProject } from './src/gov/engine.mjs';
+import { listMeetings, decideMeeting } from './src/gov/meetings.mjs';
+import { maryAsk, maryHistory } from './src/gov/mary.mjs';
 
 const app = express();
 // Schema is idempotent (CREATE TABLE IF NOT EXISTS); run it once per process so new tables exist.
@@ -765,6 +767,30 @@ app.post('/api/gov/projects', wrap(async (req, res) => {
   const r = await createProject(w.id, req.body || {});
   if (r.error) return res.status(400).json(r);
   res.json(r);
+}));
+
+app.get('/api/gov/meetings', wrap(async (req, res) => {
+  const w = await getWorld();
+  res.json({ meetings: await listMeetings(w.id) });
+}));
+
+app.post('/api/gov/meetings/:id/:action', wrap(async (req, res) => {
+  const w = await getWorld();
+  const r = await decideMeeting(w.id, Number(req.params.id), req.params.action);
+  if (!r) return res.status(404).json({ error: 'not_found' });
+  res.json({ meeting: r });
+}));
+
+app.post('/api/gov/mary/ask', wrap(async (req, res) => {
+  const w = await getWorld();
+  const text = String((req.body || {}).text || '').trim();
+  if (!text) return res.status(400).json({ error: 'text required' });
+  res.json(await maryAsk(w.id, text));
+}));
+
+app.get('/api/gov/mary/history', wrap(async (req, res) => {
+  const w = await getWorld();
+  res.json({ messages: await maryHistory(w.id) });
 }));
 
 app.get('/api/gov/officials', wrap(async (req, res) => {
