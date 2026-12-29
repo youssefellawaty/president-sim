@@ -10,10 +10,11 @@ export async function tickGovernorate(worldId) {
   const speed = Number(st.speed || 1);
   const now = Date.now();
   const last = st.last_tick_at ? new Date(st.last_tick_at).getTime() : now;
-  const elapsedMin = Math.max(0, (now - last) / 60000) * speed;
-  if (elapsedMin < 0.5) return { advanced_days: 0, speed };
-  // ١٢ ساعة لعب = يوم واحد في اللعبة (عشان البناء يخلص في وقت معقول)
-  const gameDays = elapsedMin / (12 * 60);
+  const realMin = Math.max(0, (now - last) / 60000);
+  const elapsedMin = realMin * speed;
+  if (elapsedMin < 0.2) return { advanced_days: 0, speed };
+  // دقيقة حقيقية = يوم لعب عند سرعة ١× (و٢٤ يوم/دقيقة عند ٢٤×). بنسقّف القفزة عند ٦٠ يوم عشان الرجوع بعد غياب.
+  const gameDays = Math.min(60, elapsedMin);
   const running = (await d.query("SELECT * FROM gov_projects WHERE status='running'", [])).rows;
   let finished = 0, advanced = 0;
   for (const p of running) {
@@ -28,7 +29,7 @@ export async function tickGovernorate(worldId) {
     advanced += 1;
   }
   const totalMin = Number(st.game_minutes || 0) + elapsedMin;
-  const day = 1 + Math.floor(totalMin / (12 * 60));
+  const day = 1 + Math.floor(totalMin / 1);
   await d.query('UPDATE gov_state SET last_tick_at=now(), game_minutes=$2, day=$3, updated_at=now() WHERE world_id=$1',
     [worldId, totalMin, day]);
   return { advanced_days: Math.round(gameDays * 100) / 100, projects: advanced, ready: finished, day, speed };
