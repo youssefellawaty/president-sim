@@ -23,6 +23,23 @@ export async function seedGovernorate(worldId) {
         [p.id, p.name_ar, p.name_en, POP[p.id] || 250000]);
     }
   }
+  // تباين مؤشرات المراكز (ثابت ومبني على حجم المركز) — مش أرقام عشوائية.
+  const seeded = (await d.query('SELECT count(*)::int AS n FROM gov_centers WHERE services <> 55')).rows[0].n;
+  if (seeded === 0) {
+    const centers = (await d.query('SELECT id, population FROM gov_centers ORDER BY population DESC')).rows;
+    let i = 0;
+    for (const c of centers) {
+      const v = (await d.query('SELECT count(*)::int AS n FROM gov_villages WHERE center_id=$1', [c.id])).rows[0].n;
+      const base = 68 - i * 2.6;
+      const bump = (n) => Math.max(30, Math.min(88, Math.round(base + n)));
+      const isCapital = c.id === 'kafr_al_shaykh';
+      await d.query(
+        `UPDATE gov_centers SET services=$2, roads=$3, education=$4, health=$5, cleanliness=$6, jobs=$7, updated_at=now() WHERE id=$1`,
+        [c.id, isCapital ? 74 : bump(v * 0.35), isCapital ? 70 : bump(-3), isCapital ? 72 : bump(1),
+         isCapital ? 68 : bump(-5), isCapital ? 66 : bump(2), isCapital ? 60 : bump(-8)]);
+      i += 1;
+    }
+  }
   const vHave = (await d.query('SELECT count(*)::int AS n FROM gov_villages')).rows[0].n;
   if (vHave === 0 && VILLAGES.length) {
     const centers = (await d.query('SELECT id FROM gov_centers')).rows;
